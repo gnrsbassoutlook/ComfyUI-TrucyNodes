@@ -277,6 +277,46 @@ Local ground rules:
 | VLM image/video description | 0.3–0.5 | 2048–4096 | Descriptions must be accurate — don't let the model improvise |
 | Chat / creative talk | 0.8–1.0 | 4096 | More divergence, more ideas — and more drift |
 
+### How big should `max_tokens` be? (check "thinking or not" first)
+
+`max_tokens` is **how many tokens one reply may produce in total**, not "how long the body can be" — a thinking model's reasoning is charged to the same budget. So pick by model type first, then scale by task.
+
+| Model type | Start at | Recommended | Notes |
+|---|---|---|---|
+| Non-thinking: gpt-4o / gpt-4.1 / deepseek-chat / Qwen with thinking off / gemini-\*-flash-lite | 4096 | 4096–8192 | Only the body counts, enough for long H3 prompts |
+| Thinking · moderate: gemini-\*-flash / Qwen with thinking on (low–medium) | 8192 | 8192 | Reasoning typically eats 500–1500 tokens on top of the body |
+| Thinking · heavy: deepseek-reasoner / reasoning effort high–xhigh | 12288 | 12288–16384 | Long chains plus the six-section H3 format hit the ceiling first |
+| Node maximum | 32768 | — | Relay providers often cap lower server-side (4096/8192), so larger values get silently truncated |
+
+> **Field-tested failure (2026-10-31, `gemini-3.8-flash` via a relay)**: with `max_tokens=64` the response came back `finish_reason=length`, `completion_tokens=124` of which **123 were reasoning**, and `content` was an empty string — the node received a blank prompt and it looked like "the model produced nothing". Raising it to the node default 4096 made the same request succeed 5 out of 5 times (5–7 s, 254–453 characters of body text). **Never go below 2048 on a thinking model.**
+
+### Recommended `max_tokens` by task (detail for the max_tokens column above)
+
+Pick by "how long is the body this time"; sizes are typical body length (Chinese ≈ 1 token per character, conservatively). Thinking models add the reasoning headroom from the table above.
+
+| Task | Typical body size | Non-thinking | Thinking | Notes |
+|---|---|---|---|---|
+| QWI·T2I (text to image) | one paragraph, 150–300 chars | 2048 | 4096–8192 | The shortest kind — 2048 is plenty |
+| QWI·Edit (i2i reference edit) | one paragraph, 200–450 chars, per-image decoupling | 3072–4096 | 8192 | More reference images and attributes to preserve → longer body |
+| H3·T2V (text to video) | six sections, 800–1500 chars | 4096 | 8192 | A missing section almost always means truncation |
+| H3·i2v / FL2V / L2V (first/last frame) | six sections + first-frame handoff, 1000–1800 chars | 4096–6144 | 8192–12288 | Must describe how it moves from the first frame to the last |
+| H3·Ref2V (reference to video) | six sections + per-reference naming, 1500–2500 chars | 8192 | 12288 | Longest case with all 9 image + 3 audio slots filled — don't skimp |
+| MOSS·Caption | long prose, 300–600 chars | 2048–3072 | 6144 | Needs room to develop detail |
+| MOSS·Layout | compact JSON (many fields, grows fast) | 4096 | 8192 | Truncation drops `]` / `}` — the quality layer will flag it |
+| VLM image/video description | 200–600 chars | 2048–4096 | 6144 | Descriptions must be accurate — don't let the model improvise |
+
+> **Node defaults**: both prompt nodes (`Prompt (T2V/T2I)` and `Prompt (Ref2V/I2I)` share one parameter block) default to **8192**, range 1024–32768; `Chat Trucy` defaults to 4096; `VLM Runner Trucy` to 2048 (short descriptions only). QWI·T2I / Edit are fine at 4096 — 8192 just leaves headroom, and a higher ceiling costs nothing: the model still stops when it's done.
+
+**How to tell you set it too low**
+
+- **The log prints `[TrucyLLM·LLM] LLM: 输出被 max_tokens=… 截断（其中思考 X/Y）`** → it is truncated; raise the value as suggested (when reasoning dominates it also recommends starting at 8192)
+- **The log prints `LLM: 正文为空…`** → relays sometimes lie with `finish_reason=stop`; raise max_tokens to 4096–8192 and retry first, and only then check model name / balance / content filtering
+- Output stops mid-sentence, H3 stops at the third or fourth section, JSON lacks a closing brace → definitely truncated, just double it
+- The quality layer reports "output too short (N characters), possibly truncated" → same fix
+- A thinking model occasionally returns an empty string → suspect the budget being eaten by reasoning first (not a network problem), raise to 8192 and retest
+
+Setting it too high costs only a little time and money (most providers bill actual generation, unused budget is free) and never hurts format or quality. When unsure, go higher.
+
 ### Control cheat sheet
 
 | Control | Plain language | When to touch it |
@@ -289,7 +329,7 @@ Local ground rules:
 | KV cache K/V type | (Local GGUF only, llama.cpp) How precisely the KV cache is stored: q8_0 saves VRAM, often faster too | q8_0 for big models / long ctx; default 不指定 = llama.cpp's native f16 |
 | Flash Attention | (Local GGUF only, llama.cpp) Faster attention when on; three-state so the default stays untouched | Try 开启; if the environment misbehaves, 关闭 |
 | `temperature` | Higher = more divergence: 0.3 reproducible, 1.0 creative | See the task table above |
-| `max_tokens` | Max tokens per reply; thinking also spends this budget | Raise it when output gets truncated |
+| `max_tokens` | Max tokens per reply; thinking also spends this budget | Raise it when the log says "输出被 max_tokens=… 截断" |
 | `top_p` | Keep only the top-p probability mass each step (standard OpenAI field — works on local, LM Studio, and remote) | Qwen reference: 0.95 thinking / 0.80 non-thinking; 0 = not set |
 | `top_k` | Keep only the top-k candidates each step (llama.cpp-native: local + LM Studio) | Qwen reference: 20; 0 = not set |
 | `repeat_penalty` | >1 suppresses repetition loops (llama.cpp-native: local + LM Studio) | Try 1.05–1.15 when the model repeats itself; 1.0 = not set |

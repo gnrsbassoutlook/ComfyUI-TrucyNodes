@@ -1090,7 +1090,13 @@ class TrucyPromptH3QWI:
                 }),
                 "output_language": (["English", "Chinese"], {"default": "English"}),
                 "temperature": ("FLOAT", {"default": 0.7, "min": 0.0, "max": 1.0, "step": 0.05}),
-                "max_tokens": ("INT", {"default": 4096, "min": 1024, "max": 16384, "step": 256}),
+                "max_tokens": ("INT", {
+                    "default": 8192, "min": 1024, "max": 32768, "step": 256,
+                    "tooltip": "一次回复最多吐多少 token：思考型模型的思考也从这里扣，不是「正文长度」。"
+                               "非思考模型 4096 够用；思考型（gemini-*-flash / deepseek-reasoner）"
+                               "建议 8192 起；Ref2V 长稿给 8192~12288。"
+                               "填小了会截断（日志里会提示）。",
+                }),
             },
             "optional": optional,
         }
@@ -1299,13 +1305,16 @@ class TrucyPromptH3QWI:
                 "2. 用户引号内的文字必须逐字保留在画面文字描述中，不翻译、不改写、不增删标点。",
                 "3. 禁止使用 8K / 4K / masterpiece / highly detailed / award-winning 一类空话质量词。",
             ]
-            if 任务 == "Edit" or (任务 == "Auto" and 图片条目):
+            # 编号按实际出现的规则顺延：T2I（无参考图）时第 4 条不出现，constraints 仍必须是连续的 4
+            规则号 = 4
+            if 图片条目 and 任务 in ("Edit", "Auto"):
                 tags = "、".join(f"<image{e['n']}>" for e in 图片条目)
                 rule_lines.append(
-                    f"4. 共 {len(图片条目)} 张参考图（{tags}）：多图必须使用上述 <imageN> 规范标记指代，"
+                    f"{规则号}. 共 {len(图片条目)} 张参考图（{tags}）：多图必须使用上述 <imageN> 规范标记指代，"
                     "禁止用「第一张图」等自然语言编号；各图属性解耦，未要求修改的属性保持不动。")
+                规则号 += 1
             if str(constraints or "").strip():
-                rule_lines.append(f"5. 硬性要求（必须遵守）：{str(constraints).strip()}")
+                rule_lines.append(f"{规则号}. 硬性要求（必须遵守）：{str(constraints).strip()}")
             parts += rule_lines
             parts += ["", "创意描述 / 用户需求：", str(scene_direction or "").strip() or "（未提供，请自行发挥）"]
             if str(reference_context or "").strip():

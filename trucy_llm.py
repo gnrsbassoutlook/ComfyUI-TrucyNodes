@@ -15,6 +15,63 @@ def _日志(msg):
     print(f"[TrucyLLM·LLM] {msg}")
 
 
+def _检查截断(choice, usage, max_tokens):
+    """输出被截断 / 正文为空 —— 只记日志，不抛错、不打断批处理流水线。
+
+    两种要报的形态，根因都是 max_tokens 太小（思考与正文共用同一份额度）：
+      a) finish_reason=length：被硬截断，正文可能断在半句；
+      b) 正文空 + 思考占满额度：部分中转站/服务端会把 finish_reason 报成 stop，
+         但 content 是空串（实测 gemini-3.8-flash 经中转、max_tokens=64 时出现），
+         节点侧只看到「模型没输出」，很难反查到根因。
+    """
+    if not isinstance(choice, dict):
+        return
+    message = choice.get("message") or {}
+    if not isinstance(message, dict):
+        message = {}
+    fr = str(choice.get("finish_reason") or "")
+    正文空 = (not str(message.get("content") or "").strip()
+            and not str(message.get("reasoning_content") or "").strip())
+    if fr != "length" and not 正文空:
+        return
+
+    usage = usage or {}
+    if not isinstance(usage, dict):
+        usage = {}
+
+    def 整数(v):
+        try:
+            return int(v or 0)
+        except Exception:
+            return 0
+
+    ct = 整数(usage.get("completion_tokens"))
+    明细 = usage.get("completion_tokens_details")
+    rt = 整数(明细.get("reasoning_tokens")) if isinstance(明细, dict) else 0
+    用量 = f"，其中思考 {rt}/{ct}" if rt else (f"，共 {ct} token" if ct else "")
+    思考为主 = bool(rt and ct and rt * 2 >= ct)
+
+    if fr == "length":
+        _日志(
+            f"LLM: 输出被 max_tokens={max_tokens} 截断{用量}"
+            f"——正文可能断在半句甚至为空，请调大 max_tokens"
+            + ("（思考把额度吃了大半，思考型模型建议 8192 起）" if 思考为主 else "")
+        )
+    elif rt:
+        _日志(
+            f"LLM: 正文为空{用量}——token 预算大概率被思考吃光了"
+            f"（finish_reason 报的是 stop，别被它骗了），"
+            f"max_tokens={max_tokens} 太小，请调大到 4096~8192 再试"
+        )
+    else:
+        _日志(
+            f"LLM: 正文为空{用量}——中转站有时不上报 reasoning_tokens，"
+            f"所以先按「额度被思考吃光」处理：把 max_tokens 调到 4096~8192 再试一次，"
+            f"仍然为空再查模型名 / 余额 / 内容是否被服务端过滤"
+        )
+
+
+
 def _是否内网地址(api_base):
     """判断 api_base 是否指向局域网/本机。
 
@@ -317,6 +374,7 @@ class TrucyBrain:
             if str(fallback).strip():
                 content = fallback
         usage = data.get("usage", {}) or {}
+        _检查截断(choices[0], usage, max_tokens)
         return str(content), usage
 
     @staticmethod
@@ -717,6 +775,7 @@ class TrucyLocalBrain:
         if not str(content).strip():
             content = message.get("reasoning_content") or ""
         usage = resp.get("usage", {}) or {}
+        _检查截断(choices[0], usage, max_tokens)
         return str(content), usage
 
     def 卸载(self):
