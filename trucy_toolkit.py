@@ -296,6 +296,7 @@ class TrucyFolderIterator:
         }
     RETURN_TYPES, RETURN_NAMES, FUNCTION, CATEGORY = ("IMAGE", "STRING", "INT"), ("Image", "Filename", "Count"), "load", "TrucyNodes/Toolkit"
     def load(self, folder_path, image_index, filter_mode, filter_text, extension, empty_style):
+        folder_path = str(folder_path).strip().replace('"', '') if folder_path else ""
         if not os.path.exists(folder_path): return create_placeholder(empty_style), "None", 0
         valid = [f for f in os.listdir(folder_path) if any(f.lower().endswith(e) for e in ([f".{extension}"] if extension != "All" else [".png",".jpg",".jpeg",".webp",".bmp"]))]
         if filter_text: valid = [f for f in valid if (filter_text in f) == (filter_mode == "Contains")]

@@ -86,7 +86,7 @@ TrucyNodes 是一套为 AI 影视工作流量身定制的专业节点包。它�
 *   **🚀 文字转数字节点**: 手打输入文字，同步输出 String、Int、Float、Boolean。
 *   **🚀 Doc-Loader-Trucy**: 绝对路径加载 TXT / MD / DOCX，编码自动识别。
 *   **🚀 TXT Loader by Index**: 按索引批量读取 TXT 剧本，完美适配循环节点。
-*   **🚀 Text Preview & Save**: 文本预览与智能保存。支持**自动编号递增**（防止覆盖）和**路径失效自动重定向**。
+*   **🚀 Text Preview & Save**: 文本预览与智能保存。支持**自动编号递增**（防止覆盖）和**路径失效自动重定向**。自定义目录可直接粘贴 Windows 右键复制的带引号路径（`"D:\out"` 与 `D:\out` 等价）。
 *   **🚀 Trucy Folder Iterator**: 按过滤模式遍历文件夹，把文件路径喂给下游。
 *   **🚀 Trucy Dataset Saver**: 图像 + 文案配对存盘，数据集构建一条龙。
 
@@ -98,9 +98,9 @@ TrucyNodes 是一套为 AI 影视工作流量身定制的专业节点包。它�
 *   **TrucyAudioLoaderIndex**: 高效音频加载。支持 **自动重采样** (44.1k/48k) 和 **1kHz 提示音兜底**。
 *   **🚀 Audio Detector & Padder**: 音频长度检测（秒/帧双输出）与补齐到目标长度。
 *   **🚀 Empty Audio Generator**: 按秒或帧合成静音音频（conditioning 占位救星）。
-*   **🚀 Save Audio**: 音频多格式落盘，支持重采样。
+*   **🚀 Save Audio**: 音频多格式落盘，支持重采样。目标目录同样可直接粘带引号的路径。
 *   **TrucyVideoLoaderIndex**: 专业代理视频流程——FPS 抽帧、分辨率代理缩放、越界保护。
-*   **TrucyVideoCombine**: FFmpeg 管道直通编码（注册在 VHS 分类下）。不产生垃圾文件，支持 MP4/WebP/GIF 及音频自动混流。
+*   **TrucyVideoCombine**: FFmpeg 管道直通编码（注册在 VHS 分类下）。不产生垃圾文件，支持 MP4/WebP/GIF 及音频自动混流。**自定义存放路径支持带引号粘贴**（`"D:\ComfyUI-Output"` 会自动去掉引号）。
 
 ### 6. LLM Loader Trucy（大脑装载器）
 装载三种大脑之一，从 **LLM** 端口输出。它本身不执行任何 Skill——同一个大脑既喂给 **Skill Runner Trucy** 家族（第 7 节），也喂给 **VLM Runner Trucy** 节点（第 8 节）。

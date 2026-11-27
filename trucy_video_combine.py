@@ -289,7 +289,9 @@ class TrucyVideoCombine:
             raise ValueError("【Trucy 提示】: 'images' 和 'video' 只能二选一输入，不能同时连接！")
 
         original_extra = extra_pnginfo or {}
-        target_custom_path = str(custom_path).strip() if (custom_path and str(custom_path).strip()) else None
+        # 兼容 Windows 右键"复制文件路径"粘贴进来的双引号（"D:\xxx"）；双引号在 Windows 路径中非法，直接去掉
+        raw_custom_path = str(custom_path).strip().replace('"', '').strip() if custom_path is not None else ""
+        target_custom_path = raw_custom_path or None
         default_out_dir = folder_paths.get_output_directory()
         has_custom = bool(target_custom_path and os.path.normcase(os.path.abspath(target_custom_path)) != os.path.normcase(os.path.abspath(default_out_dir)))
 

@@ -87,7 +87,7 @@ Smart Blockers: Features built-in disable_out boolean toggles powered by ComfyUI
 *   **Trucy Text to Number Converter**: Direct text input box; outputs String, Int, Float, and Boolean.
 *   **Trucy Doc Loader**: Absolute-path loader for TXT / MD / DOCX with encoding auto-detection.
 *   **Trucy TXT Loader by Index**: Batch load TXT scripts by index — ideal for feeding loops.
-*   **Trucy Text Preview & Save**: Smart viewer/saver with auto-incrementing filenames and path fallback.
+*   **Trucy Text Preview & Save**: Smart viewer/saver with auto-incrementing filenames and path fallback. Target folders accept a quoted path straight from Windows "Copy as path" (`"D://out"` == `D://out`).
 *   **Trucy Folder Iterator**: Walk a folder with filter modes and feed file paths downstream.
 *   **Trucy Dataset Saver**: Save image + caption pairs to disk for dataset building.
 
@@ -99,9 +99,9 @@ Smart Blockers: Features built-in disable_out boolean toggles powered by ComfyUI
 *   **TrucyAudioLoaderIndex**: High-efficiency audio loading with **auto-resampling** (44.1k/48k) and a **1kHz beep fallback** for missing files.
 *   **Trucy Audio Detector & Padder (AudioLengthDetector)**: Report length in seconds/frames and pad to a target length.
 *   **Trucy Empty Audio Generator**: Synthesize silent audio by seconds or frames (conditioning placeholder).
-*   **Trucy Save Audio**: Save AUDIO to disk in multiple formats with resampling.
+*   **Trucy Save Audio**: Save AUDIO to disk in multiple formats with resampling. Its target folder accepts a quoted path too.
 *   **TrucyVideoLoaderIndex**: Professional proxy video pipeline — FPS frame skipping (4/8/12), resolution proxying, and out-of-bounds protection.
-*   **TrucyVideoCombine**: Direct FFmpeg pipe encoding (lives in the VHS category). Zero intermediate files. H.264 MP4 / WebP / GIF with audio muxing.
+*   **TrucyVideoCombine**: Direct FFmpeg pipe encoding (lives in the VHS category). Zero intermediate files. H.264 MP4 / WebP / GIF with audio muxing. **Custom output path accepts a quoted string** (`"D://ComfyUI-Output"` — quotes are stripped automatically).
 
 ### 6. LLM Loader Trucy (brain loader)
 Loads one of three brain types and outputs it on the **LLM** port. It runs no skill by itself — the same brain feeds the **Skill Runner Trucy** family (section 7) and the **VLM Runner Trucy** node (section 8).
