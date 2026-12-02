@@ -25,7 +25,8 @@ import sys
 try:
     from .trucy_llm import TrucyBrain, TrucyBrainError, TrucyLocalBrain, 扫描gguf文件
     from .trucy_quality import (
-        检查H3, 检查QWI, 检查MOSS, 检查通用, 修复H3, 修复QWI, 修复MOSS, 汇总, 提取引号文字,
+        检查H3, 检查QWI, 检查H3I, 检查MOSS, 检查通用,
+        修复H3, 修复QWI, 修复H3I, 修复MOSS, 汇总, 提取引号文字,
     )
     from .trucy_skills import (
         自动选择, 发现skills, 获取skill, 规范化内联文件, 构建skill系统提示词, 读取reference,
@@ -50,7 +51,8 @@ except ImportError:
     from trucy_llm import TrucyBrain, TrucyBrainError, TrucyLocalBrain, 扫描gguf文件  # noqa: E402
     from trucy_llm import KV缓存类型选项, FlashAttention模式选项  # noqa: E402
     from trucy_quality import (  # noqa: E402
-        检查H3, 检查QWI, 检查MOSS, 检查通用, 修复H3, 修复QWI, 修复MOSS, 汇总, 提取引号文字,
+        检查H3, 检查QWI, 检查H3I, 检查MOSS, 检查通用,
+        修复H3, 修复QWI, 修复H3I, 修复MOSS, 汇总, 提取引号文字,
     )
     from trucy_skills import (  # noqa: E402
         自动选择, 发现skills, 获取skill, 规范化内联文件, 构建skill系统提示词, 读取reference,
@@ -70,51 +72,103 @@ except ImportError:
 # 常量
 # ---------------------------------------------------------------------------
 H3技能ID = "h3-prompt-writing"           # 内置官方 H3 Skill 目录名
-基础模式任务 = ("T2VA", "I2VA", "FL2VA", "L2VA")   # 使用 references/base-en.txt
-H3任务选项 = ["Auto", "T2VA", "I2VA", "FL2VA", "L2VA", "Ref2VA"]
+基础模式任务 = ("t2va", "i2va", "fl2va", "l2va")   # 使用 references/base-en.txt
+H3任务选项 = ["auto", "t2va", "i2va", "fl2va", "l2va", "ref2va"]
 H3任务说明 = {
-    "Auto": "Auto（请根据创意描述与参考素材自行判断 T2VA / I2VA / FL2VA / L2VA / Ref2VA）",
-    "T2VA": "T2VA（文生视频：从文本构建完整视听时间线）",
-    "I2VA": "I2VA（首帧图生视频：以首帧为锚点向前发展）",
-    "FL2VA": "FL2VA（首尾帧图生视频：描述首帧到尾帧的连续路径）",
-    "L2VA": "L2VA（尾帧图生视频：推断开局并收敛到给定尾帧）",
-    "Ref2VA": "Ref2VA（全参考模式：按六段式结构改写）",
+    "auto": "auto（按素材自行判断：无图=t2va；单图当首帧=i2va；两张图=fl2va；只给末帧=l2va；"
+            "多图/音视频综合参考=ref2va）",
+    "t2va": "t2va（文生视频：无任何参考素材，从文本构建完整视听时间线）",
+    "i2va": "i2va（i2v·首帧：把给定图片当第一帧，从它向前发展）",
+    "fl2va": "fl2va（i2v·首尾帧：从首帧连续运动到给定末帧）",
+    "l2va": "l2va（i2v·尾帧：给定末帧，倒推合理开局并收敛到它）",
+    "ref2va": "ref2va（ref2v·全参考：参考图/音频只用来定义主体、风格、道具、场景，不当首尾帧；"
+              "按六段式结构改写）",
 }
 
 QWI技能ID = "qwen-image-2-1-prompter"    # 内置官方 Qwen-Image-2.1 Skill 目录名
-QWI任务选项 = ["T2I", "Edit"]
+QWI任务选项 = ["t2i", "i2i"]
 QWI任务说明 = {
-    "T2I": "T2I（文生图：英文观察者视角单段长描述，另输出 wh_ratio）",
-    "Edit": "Edit（图像编辑/多图合成：属性解耦 + <imageN> 标记 + ratio_follow）",
+    "t2i": "t2i（文生图：英文观察者视角单段长描述，另输出 wh_ratio）",
+    "i2i": "i2i（图片编辑：单图改图、多图参考合成都是同一件事；"
+           "属性解耦 + <imageN> 标记 + ratio_follow）",
 }
 
 MOSS技能ID = "moss-image-prompt-enhancer"   # 官方 MOSS-Image Skill 目录名
-MOSS任务选项 = ["Caption", "Layout"]
+MOSS任务选项 = ["caption", "layout"]
 MOSS任务说明 = {
-    "Caption": "Caption（散文式图像长描述：主体/动作/环境/镜头/光线/材质/色调，可直接生图）",
-    "Layout": "Layout（像素布局：画布 16 倍数 + 扁平 items + 绝对像素 bbox，编译为一行 "
+    "caption": "caption（散文式图像长描述：主体/动作/环境/镜头/光线/材质/色调，可直接生图）",
+    "layout": "layout（像素布局：画布 16 倍数 + 扁平 items + 绝对像素 bbox，编译为一行 "
               "yxyx 中心化 JSON，适合海报/多面板/精确文字排版）",
 }
 
-# 内置三家的 references 按任务精选加载；其余（第三方 / 自建）走全量兜底自动加载
-内置skillIDs = frozenset({H3技能ID, QWI技能ID, MOSS技能ID})
+H3I技能ID = "h3-image-prompt-writing"   # 官方 MiniMax-H3-Image Skill 目录名
+H3I任务选项 = ["t2i", "i2i"]
+H3I任务说明 = {
+    "t2i": "t2i（文生图：英文整图描述——用途/构图/主体/风格/画面文字，另给宽高比）",
+    "i2i": "i2i（图片编辑：单图改图、多图参考合成都是同一件事；"
+           "<Picture N> 按供给顺序定义各源角色，再写目标与改动，单段）",
+}
+
+# —— 任务值规范（2026-12-02）——
+# 菜单值一律小写：auto / t2va / i2va / fl2va / l2va / ref2va / t2i / i2i / caption / layout。
+# 图片编辑只有一个名字 i2i（含多图参考），不再叫 Edit，也不出现 ref2i 这种说法；
+# i2v 只指「图是成片的某一帧」（i2va 首帧 / fl2va 首尾帧 / l2va 尾帧），
+# ref2v 是「图只定义主体与风格、不当帧」，两者严格分开。
+任务别名 = {
+    "auto": "auto",
+    "t2va": "t2va", "i2va": "i2va", "fl2va": "fl2va", "l2va": "l2va", "ref2va": "ref2va",
+    "t2i": "t2i", "i2i": "i2i", "caption": "caption", "layout": "layout",
+    # 历史工作流里的旧写法：大写的 T2I/I2VA、旧的 Edit、口语写法 i2v/ref2v
+    "edit": "i2i", "i2v": "i2va", "ref2v": "ref2va",
+}
+
+
+def 规范化任务(原始值):
+    """任意写法 → 小写规范任务名；认不出来返回空串。
+
+    兼容：大小写混写（T2I / I2VA）、家族前缀（H3·I2VA / QWI·Edit / MOSS·Caption）、
+    旧的 Edit（→ i2i）、口语 i2v / ref2v。前缀只用来定位最后一段，家族归属由当前预设判定。
+    """
+    s = str(原始值 or "").strip()
+    if "·" in s:
+        s = s.split("·")[-1].strip()
+    return 任务别名.get(s.lower().strip(), "")
+
+
+# 内置四家的 references 按任务精选加载；其余（第三方 / 自建）走全量兜底自动加载
+内置skillIDs = frozenset({H3技能ID, H3I技能ID, QWI技能ID, MOSS技能ID})
 第三方附录最多文件 = 6          # 单次最多注入的附录个数
 第三方附录单文件上限 = 24000     # 单个附录超过此字符数则整份跳过（避免半截规则误导模型）
 第三方附录总量上限 = 48000       # 一次注入的全部附录合计字符上限
-技能预设选项 = ["H3（MiniMax 视频提示词）", "Qwen-Image-2.1（图像提示词）", "MOSS-Image（提示词增强）"]
+技能预设选项 = ["H3（MiniMax 视频提示词）", "Qwen-Image-2.1（图像提示词）",
+                "MOSS-Image（提示词增强）", "H3-Image（MiniMax 图像提示词）"]
+# 预设说明按家族拆成短句，两个节点共用同一份文案（素材节点少一行 MOSS）
+_预设短句 = [
+    ("H3", "H3 = MiniMax H3 视频提示词（分镜/音效/配乐）"),
+    ("Qwen", "Qwen-Image-2.1 = 阿里官方图像提示词（t2i / i2i）"),
+    ("MOSS", "MOSS-Image = MOSS 官方 Prompt Enhancer（caption 长描述 / layout 像素排版，"
+             "只有文生图，没有 i2i）"),
+    ("H3-Image", "H3-Image = MiniMax H3-Image 官方图像提示词（t2i 文生图 / i2i 图片编辑，"
+                 "<Picture N> 引用、英文整图描述 + 宽高比）"),
+]
+预设tooltip全 = "；\n".join(句 for _, 句 in _预设短句)
+预设tooltip素材 = "；\n".join(句 for 键, 句 in _预设短句 if 键 != "MOSS")
+
+# 素材节点（Prompt · Ref2V/I2I）不含 MOSS：官方 MOSS-Image 只有 caption / layout 两种
+# 文生图交付物，没有图片编辑能力，放进带图节点只会误导。
+# 等 MOSS 团队放出 Edit 能力，把 "MOSS" 从下面的过滤里去掉即可恢复。
+素材预设选项 = [p for p in 技能预设选项 if not p.startswith("MOSS")]
 
 # 节点拆分（2026-10-29）：按「这次要不要吃素材」把提示词节点一分为二，
 # 各自的下拉只留本节点用得着的值，避免十几项混在一起。
 #   老节点 TrucyPromptH3QWI（Prompt · Ref2V/I2I）：12 个媒体槽在身，只管带素材的任务
 #   新节点 TrucyPromptPure （Prompt · T2V/T2I） ：零媒体槽，只管纯文本任务
-# 老节点的值保留家族前缀（历史工作流里存的就是这种写法，去掉会出现空白项）；
-# 新节点下拉不带前缀，节点内按当前预设补前缀后交给同一套执行逻辑。
-素材任务选项 = (
-    ["Auto"]
-    + [f"H3·{t}" for t in ("I2VA", "FL2VA", "L2VA", "Ref2VA")]
-    + ["QWI·Edit"]
-)
-纯文本任务选项 = ["Auto", "T2VA", "T2I", "Caption", "Layout"]
+# 两个节点的下拉一律写「裸值」（小写任务名），家族由「技能预设」决定——
+# 这样同一个 i2i 既能服务 Qwen-Image 也能服务 H3-Image，跟 t2i 那项一样是共用的。
+# 裸值按当前家族认领，不属于本家族就退回 auto 并记日志（见 run 的「任务类型规范化」）。
+# 历史图里存过的旧写法（H3·I2VA / QWI·Edit / T2I）仍能执行：run 会归一化。
+素材任务选项 = ["auto", "i2va", "fl2va", "l2va", "ref2va", "i2i"]
+纯文本任务选项 = ["auto", "t2va", "t2i", "caption", "layout"]
 
 # 质量模式（连续性优先：默认只检查并记录日志，零打断；纠正为可选）
 质量模式选项 = ["检查并记录（推荐）", "检查+自动纠正一次", "关闭检查"]
@@ -650,8 +704,9 @@ class TrucyChat:
                 "default": 标签逻辑选项[0],
                 "tooltip": "参考素材标签用哪套规范（严格对应官方 Skill）："
                            "自动识别 = 按已加载 Skill 查登记册严格匹配，只有 h3-prompt-writing / "
-                           "qwen-image-* 系 Skill 能判定，内联文件/第三方 Skill/未接 Skill 时按 H3 兜底并记日志；"
-                           "H3 = <Picture N>/<Audio N>；"
+                           "h3-image-prompt-writing / qwen-image-* 系 Skill 能判定，"
+                           "内联文件/第三方 Skill/未接 Skill 时按 H3 兜底并记日志；"
+                           "H3 = <Picture N>/<Audio N>（H3-Image 同此规范）；"
                            "Qwen-Image-2.1 = <imageN>（多图必须用，单图不加标签）。",
             }),
             "参考图最长边": ("INT", {
@@ -973,11 +1028,15 @@ class TrucyVLMRunner:
 class TrucyPromptH3QWI:
     """官方提示词 Skill + LLM → 结构化提示词。
 
-    skill_preset 下拉同时支持三套官方 Skill 家族：
+    skill_preset 下拉支持三套官方 Skill 家族（素材节点不含 MOSS）：
       - H3（MiniMax H3 视频提示词，分镜/音效/配乐结构化输出）
-      - Qwen-Image-2.1（阿里官方图像提示词重写，T2I / Edit）
-      - MOSS-Image（MOSS 官方 Prompt Enhancer：caption 长描述 / layout 像素排版）
+      - Qwen-Image-2.1（阿里官方图像提示词重写，t2i / i2i）
+      - H3-Image（MiniMax 官方图像提示词，t2i / i2i）
+    MOSS-Image 只有 caption / layout 两种文生图交付物、没有 i2i，放在本节点的
+    下拉里只会误导，所以不在 `素材预设选项` 中；它由纯文本节点 TrucyPromptPure 承接。
     """
+
+    允许MOSS预设 = False   # 素材节点：MOSS 没有 i2i，不在下拉里
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -994,7 +1053,8 @@ class TrucyPromptH3QWI:
             }),
             "aspect_ratio": ("STRING", {
                 "default": "",
-                "tooltip": "目标宽高比（仅 Qwen-Image-2.1 用），如 16:9 / 1:1 / 9:16 / 3:2。留空由模型自行判断。"
+                "tooltip": "目标宽高比（Qwen-Image-2.1 与 H3-Image 用），如 16:9 / 1:1 / 9:16 / 3:2；"
+                           "H3-Image 官方允许 1:3 ~ 3:1。留空由模型自行判断。"
                            "H3 视频模式请使用下方「画面比例」下拉，本参数在 H3 下无效。",
             }),
             "参考图最长边": ("INT", {
@@ -1062,31 +1122,36 @@ class TrucyPromptH3QWI:
         return {
             "required": {
                 "LLM": ("TRUCY_BRAIN",),
-                "skill_preset": (技能预设选项, {
-                    "default": 技能预设选项[0],
-                    "tooltip": "H3 = MiniMax H3 视频提示词（分镜/音效/配乐）；"
-                               "Qwen-Image-2.1 = 阿里官方图像提示词重写（T2I/Edit）；"
-                               "MOSS-Image = MOSS 官方 Prompt Enhancer（caption 长描述 / layout 像素排版，"
-                               "坐标由模型自行中心化编译）。",
+                "skill_preset": (素材预设选项, {
+                    "default": 素材预设选项[0],
+                    "tooltip": 预设tooltip素材 + "。\n"
+                               "本节点不带 MOSS-Image：MOSS 官方只有 caption / layout 两种文生图交付物，"
+                               "没有 i2i 图片编辑，需要 MOSS 请用「Prompt (T2V/T2I)」节点。",
                 }),
                 "task_type": (素材任务选项, {
-                    "default": "Auto",
-                    "tooltip": "带素材的任务：H3·I2VA 首帧 / FL2VA 首尾帧 / L2VA 尾帧 / Ref2VA 全参考、"
-                               "QWI·Edit 图生图。\n"
-                               "纯文本任务（T2VA 文生视频 / T2I 文生图 / MOSS 长描述与版面）在另一个节点"
+                    "default": "auto",
+                    "tooltip": "带素材的任务分三类，家族由上面的「技能预设」决定：\n"
+                               "① i2v 图生视频（H3 视频）—— i2va 首帧 / fl2va 首尾帧 / l2va 尾帧；"
+                               "给定图片就是成片的某一帧。\n"
+                               "② ref2v 全参考（H3 视频）—— ref2va；参考图/音频只定义主体、风格、道具、场景，"
+                               "不当首尾帧，跟上面 i2v 是两种不同的活。\n"
+                               "③ i2i 图片编辑 —— i2i；单图改图、多图参考合成都是同一件事，"
+                               "Qwen-Image 与 H3-Image 共用这一项，官方最多 16 图、本节点 9 槽。\n"
+                               "纯文本任务（t2va 文生视频 / t2i 文生图 / caption / layout）在另一个节点"
                                "「Prompt (T2V/T2I)」里，那个节点没有媒体槽、下拉也不参杂这些。\n"
-                               "选了与本预设不匹配的任务会自动纠正为 Auto 并记日志。",
+                               "选了与本预设不匹配的任务会自动纠正为 auto 并记日志。",
                 }),
                 "scene_direction": ("STRING", {
                     "default": "", "multiline": True,
                     "tooltip": "导演指令 / 创意描述，一句话就能跑。例如: 镜头从窗外缓慢推入，角色转身说“时间到了”。\n"
-                               "纯文本任务（H3·T2VA / QWI·T2I / MOSS·Caption）不需要连接任何素材，"
-                               "9 个参考图与 3 个参考音频槽位全部可选、留空即可。",
+                               "纯文本任务（t2va / t2i / caption / layout）不需要连接任何素材，"
+                               "9 个参考图与 3 个参考音频槽位全部可选、留空即可——那几类建议直接用"
+                               "「Prompt (T2V/T2I)」节点，界面更干净。",
                 }),
                 "duration": ("FLOAT", {
                     "default": 5.0, "min": 4.0, "max": 15.0, "step": 0.5,
                     "tooltip": "目标时长（秒）= 单次生成单元时长，非全片总长（全片多单元拆分后到达芬奇等剪辑台拼接）。"
-                               "仅 H3 视频模式有效，Qwen-Image-2.1 模式下忽略。",
+                               "仅 H3 视频模式有效，图像模式（Qwen / MOSS / H3-Image）下忽略。",
                 }),
                 "output_language": (["English", "Chinese"], {"default": "English"}),
                 "temperature": ("FLOAT", {"default": 0.7, "min": 0.0, "max": 1.0, "step": 0.05}),
@@ -1119,7 +1184,14 @@ class TrucyPromptH3QWI:
         预设 = str(skill_preset or "")
         图像模式 = 预设.startswith("Qwen")          # Qwen-Image-2.1 家族
         MOSS模式 = 预设.startswith("MOSS")          # MOSS-Image 家族
-        图像类模式 = 图像模式 or MOSS模式           # 非 H3：不吃时长/分镜/画幅约束
+        H3I模式 = 预设.startswith("H3-Image")       # MiniMax H3-Image 家族（图像，不是 H3 视频）
+        图像类模式 = 图像模式 or MOSS模式 or H3I模式  # 非 H3 视频：不吃时长/分镜/画幅约束
+        if MOSS模式 and not getattr(self, "允许MOSS预设", False):
+            # 只为历史图兜底：本节点下拉里已经没有 MOSS 了，老图存着的值仍能跑，
+            # 但 MOSS 没有 i2i，图片编辑请换 Qwen / H3-Image，纯文生图请换纯文本节点。
+            _日志("提示词节点: 本节点（Ref2V/I2I）不含 MOSS-Image 预设——MOSS 官方只有 "
+                  "caption / layout 两种文生图交付物，没有 i2i 图片编辑；老图里的这个值仍可执行，"
+                  "建议改到「Prompt (T2V/T2I)」节点")
         镜头数 = int(shot_count) if str(shot_count).isdigit() else 0
         质量模式 = str(quality_mode or 质量模式选项[0])
         try:
@@ -1156,7 +1228,7 @@ class TrucyPromptH3QWI:
         图片条目 = 收集图片(kwargs, 最长边=参考图最长边 or None)
         视频条目 = []  # 视频参考端口已摘除（99.99% 不用）；媒体层后端保留，加一行即复活
         if 图像类模式:
-            家族名 = "Qwen-Image-2.1" if 图像模式 else "MOSS-Image"
+            家族名 = "Qwen-Image-2.1" if 图像模式 else ("H3-Image" if H3I模式 else "MOSS-Image")
             音频条目 = []
             if 已连接音频(kwargs):
                 _日志(f"提示词节点: {家族名} 为图像提示词 Skill，参考音频槽位已忽略")
@@ -1166,34 +1238,45 @@ class TrucyPromptH3QWI:
                       f"{家族名} 模式下已忽略（只认参考图输入）")
         else:
             音频条目 = 收集音频(kwargs)
-        素材清单 = 构建素材清单(图片条目, 视频条目, 音频条目, 图像类模式)
-        媒体部分 = 构建媒体部分(图片条目, 视频条目, 音频条目, 图像类模式)
+        # 标签规范：只有 QWI 用 <imageN>；H3-Image 与 H3 视频同属 <Picture N> 家族
+        标签模式 = False if H3I模式 else 图像类模式
+        素材清单 = 构建素材清单(图片条目, 视频条目, 音频条目, 标签模式)
+        媒体部分 = 构建媒体部分(图片条目, 视频条目, 音频条目, 标签模式)
 
-        # 0. 任务类型规范化：剥离家族前缀；跨家族选择时纠正为 Auto
-        任务 = str(task_type or "Auto").strip()
-        当前家族 = "QWI" if 图像模式 else ("MOSS" if MOSS模式 else "H3")
-        for 前缀, 家族 in (("H3·", "H3"), ("QWI·", "QWI"), ("MOSS·", "MOSS")):
-            if 任务.startswith(前缀):
-                任务 = 任务[len(前缀):]
-                if 家族 != 当前家族:
-                    _日志(f"提示词节点: 预设为 {当前家族} 家族，任务 {task_type} 不适用，改用 Auto")
-                    任务 = "Auto"
-                break
-        合法任务 = {
-            "H3": H3任务选项,
-            "QWI": QWI任务选项 + ["Auto"],
-            "MOSS": MOSS任务选项 + ["Auto"],
-        }[当前家族]
-        if 任务 not in 合法任务:
-            任务 = "Auto"
+        # 0. 任务类型规范化
+        #    菜单一律写小写裸值，家族由「技能预设」决定；这里依次做：
+        #    ① 归一化：剥历史前缀（H3·I2VA / QWI·Edit）、大小写不敏感、旧的 Edit → i2i
+        #    ② MOSS 的 t2i 别名落到 caption（官方无独立 t2i 交付物）
+        #    ③ 裸值按当前家族认领，不属于本家族就明说并退回 auto
+        原始任务 = str(task_type or "").strip()
+        任务 = 规范化任务(原始任务) or "auto"
+        当前家族 = "QWI" if 图像模式 else ("H3I" if H3I模式 else ("MOSS" if MOSS模式 else "H3"))
+        if 原始任务 and 原始任务.lower() != 任务:
+            _日志(f"提示词节点: 任务 {原始任务} → {任务}（历史写法，已归一）")
+        if 当前家族 == "MOSS" and 任务 == "t2i":
+            _日志("提示词节点: MOSS 官方只有 caption / layout 两种交付物，"
+                  "t2i 按别名落到 caption（散文式出图提示词）")
+            任务 = "caption"
+        家族可接任务 = {
+            "H3": set(H3任务选项) - {"auto"},
+            "H3I": set(H3I任务选项),
+            "QWI": set(QWI任务选项),
+            "MOSS": set(MOSS任务选项),
+        }
+        if 任务 != "auto" and 任务 not in 家族可接任务[当前家族]:
+            _日志(f"提示词节点: 任务 {原始任务 or task_type} 不属于 {当前家族} 家族（预设），改用 auto")
+            任务 = "auto"
+        if 任务 not in 家族可接任务[当前家族] | {"auto"}:   # 兜底，正常不会走到
+            任务 = "auto"
 
-        # 0.1 纯文本任务提示：T2VA / T2I / Caption 三类不依赖任何素材，
+        # 0.1 纯文本任务提示：t2va / t2i / caption 三类不依赖任何素材，
         # 素材槽位本就全部可选；若手上仍连着图或音频，只记一行日志说明去向，
         # 既不改变行为也不打断流水线。
         纯文本任务 = (
-            (当前家族 == "H3" and 任务 == "T2VA")
-            or (当前家族 == "QWI" and 任务 == "T2I")
-            or (当前家族 == "MOSS" and 任务 == "Caption")
+            (当前家族 == "H3" and 任务 == "t2va")
+            or (当前家族 == "H3I" and 任务 == "t2i")
+            or (当前家族 == "QWI" and 任务 == "t2i")
+            or (当前家族 == "MOSS" and 任务 == "caption")
         )
         if 纯文本任务 and (图片条目 or 音频条目):
             _日志(f"提示词节点: 任务 {当前家族}·{任务} 属纯文本任务，但仍检测到 "
@@ -1206,10 +1289,12 @@ class TrucyPromptH3QWI:
         if 图像类模式:
             # 图像家族：只接受同家族 Skill（前缀匹配，含自装/第三方）或临时内联文件；
             # 跨家族（H3 风格或另一图像家族）不适用，自动忽略并回退内置
-            内置ID = QWI技能ID if 图像模式 else MOSS技能ID
-            内置名 = "Qwen-Image-2.1" if 图像模式 else "MOSS-Image"
-            家族前缀 = "qwen-image" if 图像模式 else "moss"
-            家族任务说明 = QWI任务说明 if 图像模式 else MOSS任务说明
+            if 图像模式:
+                内置ID, 内置名, 家族前缀, 家族任务说明 = QWI技能ID, "Qwen-Image-2.1", "qwen-image", QWI任务说明
+            elif H3I模式:
+                内置ID, 内置名, 家族前缀, 家族任务说明 = H3I技能ID, "H3-Image", "h3-image", H3I任务说明
+            else:
+                内置ID, 内置名, 家族前缀, 家族任务说明 = MOSS技能ID, "MOSS-Image", "moss", MOSS任务说明
             skill = None
             if skill加载器:
                 loaded = _解析skill加载器(
@@ -1252,26 +1337,37 @@ class TrucyPromptH3QWI:
         want_refs = []
         if "inline_content" not in skill:
             if 图像模式:
-                # Auto 时按「有没有参考图」替模型判定模式——节点本来就知道，比让模型
-                # 从措辞里猜更可靠，也让 Auto 与显式选 T2I/Edit 拿到同样的附录支持
+                # auto 时按「有没有参考图」替模型判定模式——节点本来就知道，比让模型
+                # 从措辞里猜更可靠，也让 auto 与显式选 t2i/i2i 拿到同样的附录支持
                 附录任务 = 任务
-                if 任务 == "Auto":
-                    附录任务 = "Edit" if 图片条目 else "T2I"
-                    _日志(f"提示词节点: QWI 任务 Auto → 按素材判定为 {附录任务}"
+                if 任务 == "auto":
+                    附录任务 = "i2i" if 图片条目 else "t2i"
+                    _日志(f"提示词节点: QWI 任务 auto → 按素材判定为 {附录任务}"
                           f"（{len(图片条目)} 张参考图），预加载对应附录")
                 want_refs = {
-                    "T2I": ["references/t2i_rules.md", "references/cheat_sheet.md"],
-                    "Edit": ["references/edit_rules.md", "references/cheat_sheet.md"],
+                    "t2i": ["references/t2i_rules.md", "references/cheat_sheet.md"],
+                    "i2i": ["references/edit_rules.md", "references/cheat_sheet.md"],
+                }.get(附录任务, [])
+            elif H3I模式:
+                # 官方 Skill 只有两本手册：t2i 与 i2i；auto 同样按「有没有参考图」预判
+                附录任务 = 任务
+                if 任务 == "auto":
+                    附录任务 = "i2i" if 图片条目 else "t2i"
+                    _日志(f"提示词节点: H3-Image 任务 auto → 按素材判定为 {附录任务}"
+                          f"（{len(图片条目)} 张参考图），预加载对应附录")
+                want_refs = {
+                    "t2i": ["references/t2i-en.txt"],
+                    "i2i": ["references/edit-en.txt"],
                 }.get(附录任务, [])
             elif MOSS模式:
-                # Layout/Auto 才需要坐标系与字段白名单；Caption 全靠 SKILL.md 自足
+                # layout/auto 才需要坐标系与字段白名单；caption 全靠 SKILL.md 自足
                 want_refs = ["references/compile-rules.md", "references/layout.md"] \
-                    if 任务 in ("Layout", "Auto") else []
+                    if 任务 in ("layout", "auto") else []
             else:
                 want_refs = []
-                if 任务 == "Ref2VA":
+                if 任务 == "ref2va":
                     want_refs = ["references/ref-en.txt"]
-                elif 任务 in 基础模式任务 or 任务 == "Auto":
+                elif 任务 in 基础模式任务 or 任务 == "auto":
                     want_refs = ["references/base-en.txt"]
             for wr in want_refs:
                 if wr in skill.get("references", []):
@@ -1282,6 +1378,10 @@ class TrucyPromptH3QWI:
         if 图像模式:
             base_system = ("你是阿里巴巴 Qwen-Image-2.1 官方图像提示词重写专家，严格按照当前 Skill 及其 "
                            "references 的规则输出，最终提示词必须可直接用于 Qwen-Image-2.1 生图/编辑。")
+        elif H3I模式:
+            base_system = ("你是 MiniMax H3-Image 官方图像提示词编写专家，严格按照当前 Skill 及其 "
+                           "references 的规则输出：用英文把成品画面写完（用途/构图/主体/风格/画面文字），"
+                           "参考图按 <Picture N> 供给顺序引用，最终提示词必须可直接用于 H3-Image 生图/编辑。")
         elif MOSS模式:
             base_system = ("你是 MOSS-Image 官方提示词增强（Prompt Enhancer）专家，严格按当前 Skill 的"
                            "字段白名单、画布规则与输出契约作答。Layout 的方框中心化换算必须由你自己完成"
@@ -1307,7 +1407,7 @@ class TrucyPromptH3QWI:
             ]
             # 编号按实际出现的规则顺延：T2I（无参考图）时第 4 条不出现，constraints 仍必须是连续的 4
             规则号 = 4
-            if 图片条目 and 任务 in ("Edit", "Auto"):
+            if 图片条目 and 任务 in ("i2i", "auto"):
                 tags = "、".join(f"<image{e['n']}>" for e in 图片条目)
                 rule_lines.append(
                     f"{规则号}. 共 {len(图片条目)} 张参考图（{tags}）：多图必须使用上述 <imageN> 规范标记指代，"
@@ -1330,16 +1430,57 @@ class TrucyPromptH3QWI:
                 "空一行后输出「===== PROMPT =====」，",
                 "之后只放最终提示词纯文本（单段，无 JSON、无解释、无微调建议）。",
             ]
+        elif H3I模式:
+            parts.append(f"任务类型：{H3I任务说明.get(任务, 任务)}")
+            ratio = str(aspect_ratio or "").strip()
+            parts.append(
+                f"目标宽高比：{ratio}（首行「宽高比：」必须写该值；比例范围 1:3 ~ 3:1）" if ratio
+                else "目标宽高比：未指定，请按构图自行判断，给出 1:3 ~ 3:1 之间的值。")
+            rule_lines = [
+                "【本次调用硬性规则】",
+                "1. 提示词用英文写完整画面；画面里出现的文字保留其原本语言，并用引号逐字括起"
+                "（含位置、字号层级与换行），不翻译、不改写、不增删标点。",
+                "2. 宽高比只出现在首行「宽高比：」字段，禁止以任何形式写进 PROMPT 正文"
+                "（比例是下游生成参数，不属于提示词内容）。",
+                "3. 禁止使用 8K / 4K / masterpiece / highly detailed / award-winning 一类空话质量词，"
+                "改用可见的光线、材质、构图细节表达。",
+            ]
+            # 编号按实际出现的规则顺延，保证连续（T2I 无参考图时第 4 条不出现）
+            规则号 = 4
+            if 图片条目 and 任务 in ("i2i", "auto"):
+                tags = "、".join(f"<Picture {e['n']}>" for e in 图片条目)
+                rule_lines.append(
+                    f"{规则号}. 共 {len(图片条目)} 张参考图，按供给顺序记为 {tags}：Edit 稿必须先用这些标记"
+                    "定义每张图的角色（提供主体/身份/属性/构图/文字），再写目标画面与各自关系，"
+                    "最后交代哪些必须保持不变；禁止用「第一张图」这类自然语言编号。")
+                规则号 += 1
+            if str(constraints or "").strip():
+                rule_lines.append(f"{规则号}. 硬性要求（必须遵守）：{str(constraints).strip()}")
+            parts += rule_lines
+            parts += ["", "创意描述 / 用户需求：", str(scene_direction or "").strip() or "（未提供，请自行发挥）"]
+            if str(reference_context or "").strip():
+                parts += ["", "参考素材补充（身份/关系等事实）：", str(reference_context).strip()]
+            if str(vision_context or "").strip():
+                parts += ["", "以下是对参考图片的视觉分析（vision context）：", str(vision_context).strip()]
+            if 图片条目:
+                parts += ["", 素材清单]
+            parts += [
+                "",
+                "输出格式要求（ComfyUI 流水线模式）：",
+                "第一行输出「宽高比：W:H」（如 宽高比：3:4），空一行后输出「===== PROMPT =====」，",
+                "之后只放最终提示词纯文本：T2I 为连续段落描述整张图，Edit 为单段"
+                "（源定义 → 目标与各源角色 → 改动细节）；不加代码围栏、不加标题、不加解释。",
+            ]
         elif MOSS模式:
             parts.append(f"任务类型：{MOSS任务说明.get(任务, 任务)}")
             ratio = str(aspect_ratio or "").strip()
             if ratio:
                 parts.append(f"目标宽高比：{ratio}（Layout 据此选择 16 倍数的像素画布；"
                              "比例字样禁止写进 JSON 或 caption）")
-            elif 任务 in ("Layout", "Auto"):
+            elif 任务 in ("layout", "auto"):
                 parts.append("目标画布：未指定，按 Skill 里的常见画布表选合适尺寸（宽高均为 16 倍数）。")
             规则 = ["只输出最终提示词：不解释过程、不给备选方案、不写 draft 文件、不调用任何脚本。"]
-            if 任务 in ("Layout", "Auto"):
+            if 任务 in ("layout", "auto"):
                 规则.append(
                     "Layout 的坐标换算必须由你完成：v1=floor(y1)-H//2、v2=floor(x1)-W//2、"
                     "v3=ceil(y2)-H//2、v4=ceil(x2)-W//2，输出顺序 [v1,v2,v3,v4]（y 在前、x 在后）；"
@@ -1419,7 +1560,7 @@ class TrucyPromptH3QWI:
             {"role": "system", "content": system_text},
             {"role": "user", "content": user_text},
         ]
-        预设名 = "QWI" if 图像模式 else ("MOSS" if MOSS模式 else "H3")
+        预设名 = "QWI" if 图像模式 else ("H3I" if H3I模式 else ("MOSS" if MOSS模式 else "H3"))
         _日志(f"提示词节点 → {LLM.describe()} | preset={预设名}"
               f" | skill={skill['id']} | task={任务} | images={len(图片条目)}"
               f" audios={len(音频条目)}")
@@ -1438,13 +1579,19 @@ class TrucyPromptH3QWI:
         if 质量模式 != "关闭检查":
             if 图像模式:
                 问题 = 检查QWI(prompt, aspect_ratio=str(aspect_ratio or "").strip(),
-                            is_edit=(任务 == "Edit" or (任务 == "Auto" and bool(图片条目))),
+                            is_edit=(任务 == "i2i" or (任务 == "auto" and bool(图片条目))),
                             image_count=len(图片条目), 必须保留文字=提取引号文字(scene_direction))
                 prompt, notes = 修复QWI(prompt)
+            elif H3I模式:
+                # 先做确定性重排（模型常照官方原生格式输出围栏 + Aspect ratio），再检查
+                prompt, notes = 修复H3I(prompt)
+                问题 = 检查H3I(prompt, aspect_ratio=str(aspect_ratio or "").strip(),
+                            is_edit=(任务 == "i2i" or (任务 == "auto" and bool(图片条目))),
+                            image_count=len(图片条目), 必须保留文字=提取引号文字(scene_direction))
             elif MOSS模式:
                 # 先确定性修复再检查：小模型常忘做中心化，纯算术不该指望它算准
-                prompt, notes = 修复MOSS(prompt, mode=任务 if 任务 in MOSS任务选项 else "Auto")
-                问题 = 检查MOSS(prompt, mode=任务 if 任务 in MOSS任务选项 else "Auto")
+                prompt, notes = 修复MOSS(prompt, mode=任务 if 任务 in MOSS任务选项 else "auto")
+                问题 = 检查MOSS(prompt, mode=任务 if 任务 in MOSS任务选项 else "auto")
             else:
                 问题 = 检查H3(prompt, duration=生效时长, shot_count=镜头数,
                            task_type=任务, 图片数=len(图片条目),
@@ -1478,12 +1625,17 @@ class TrucyPromptH3QWI:
                     prompt2 = _清洗输出(content2, 保留思考过程=保留思考过程)
                     if 图像模式:
                         问题2 = 检查QWI(prompt2, aspect_ratio=str(aspect_ratio or "").strip(),
-                                     is_edit=(任务 == "Edit" or (任务 == "Auto" and bool(图片条目))),
+                                     is_edit=(任务 == "i2i" or (任务 == "auto" and bool(图片条目))),
                                      image_count=len(图片条目), 必须保留文字=提取引号文字(scene_direction))
                         prompt2, notes2 = 修复QWI(prompt2)
+                    elif H3I模式:
+                        prompt2, notes2 = 修复H3I(prompt2)
+                        问题2 = 检查H3I(prompt2, aspect_ratio=str(aspect_ratio or "").strip(),
+                                     is_edit=(任务 == "i2i" or (任务 == "auto" and bool(图片条目))),
+                                     image_count=len(图片条目), 必须保留文字=提取引号文字(scene_direction))
                     elif MOSS模式:
-                        prompt2, notes2 = 修复MOSS(prompt2, mode=任务 if 任务 in MOSS任务选项 else "Auto")
-                        问题2 = 检查MOSS(prompt2, mode=任务 if 任务 in MOSS任务选项 else "Auto")
+                        prompt2, notes2 = 修复MOSS(prompt2, mode=任务 if 任务 in MOSS任务选项 else "auto")
+                        问题2 = 检查MOSS(prompt2, mode=任务 if 任务 in MOSS任务选项 else "auto")
                     else:
                         问题2 = 检查H3(prompt2, duration=生效时长, shot_count=镜头数,
                                      task_type=任务, 图片数=len(图片条目),
@@ -1526,12 +1678,25 @@ class TrucyPromptPure(TrucyPromptH3QWI):
             if not (名.startswith("🖼️") or 名.startswith("🎵"))
         }
         required = dict(完整["required"])
+        # 父类下拉已去掉 MOSS（素材节点不适用），本节点是 MOSS 的正位，覆盖回四家全量
+        required["skill_preset"] = (技能预设选项, {
+            "default": 技能预设选项[0],
+            "tooltip": 预设tooltip全,
+        })
         required["task_type"] = (纯文本任务选项, {
-            "default": "Auto",
-            "tooltip": "纯文本任务：T2VA 文生视频 / T2I 文生图 / Caption 长描述 / Layout 像素版面。\n"
-                       "Auto 交给 Skill 自己判断——本节点没有素材槽，H3 自然落到 T2VA、"
-                       "Qwen 落到 T2I、MOSS 落到 Caption。\n"
-                       "选了跟当前预设不匹配的任务会自动纠正为 Auto 并记日志。",
+            "default": "auto",
+            "tooltip": "纯文本任务，家族由上面的「技能预设」决定：\n"
+                       "t2va 文生视频（H3）/ t2i 文生图（Qwen-Image、H3-Image、MOSS）/ "
+                       "caption 长描述（MOSS）/ layout 像素版面（MOSS）。\n"
+                       "要吃素材的三类在另一个节点「Prompt (Ref2V/I2I)」："
+                       "i2i 图片编辑（单图/多图参考都算）、"
+                       "i2v 图生视频（i2va 首帧 / fl2va 首尾帧 / l2va 尾帧）、"
+                       "ref2v 全参考（ref2va，参考素材只定义主体与风格）。\n"
+                       "t2i 与 i2i 都是共用项：同一项服务多个家族，按预设自动分派，不用来回换节点。\n"
+                       "MOSS 官方只有 caption / layout，选 t2i 等价于 caption（散文式出图提示词）。\n"
+                       "auto 交给 Skill 自己判断——本节点没有素材槽，H3 落到 t2va、"
+                       "Qwen / H3-Image 落到 t2i、MOSS 落到 caption。\n"
+                       "选了跟当前预设不匹配的任务会自动纠正为 auto 并记日志。",
         })
         return {"required": required, "optional": optional}
 
@@ -1540,23 +1705,25 @@ class TrucyPromptPure(TrucyPromptH3QWI):
     FUNCTION = "run"
     CATEGORY = "TrucyNodes/Skill Runner"
 
+    允许MOSS预设 = True   # 纯文本节点才是 MOSS 的正位（素材节点置 False）
+
     def run(self, LLM, skill_preset, task_type, scene_direction, duration, output_language,
             temperature, max_tokens, **kwargs):
         预设 = str(skill_preset or "")
-        家族 = "QWI" if 预设.startswith("Qwen") else ("MOSS" if 预设.startswith("MOSS") else "H3")
-        任务 = str(task_type or "Auto")
-        if 任务 != "Auto":
-            # 无前缀的值 = 用户按「任务」而不是「家族」在选，先确认这任务归当前家族，
-            # 不归就明说并退回 Auto（不能靠父类的前缀纠正——那层看到的已经是带前缀的值，
-            # 会误判成同家族，然后静默改 Auto，用户不知道为什么）
-            家族任务 = {"H3": {"T2VA"}, "QWI": {"T2I"}, "MOSS": {"Caption", "Layout"}}[家族]
-            纯任务 = 任务.split("·")[-1]
-            if 纯任务 not in 家族任务:
-                _日志(f"提示词节点: 任务 {任务} 不属于 {家族} 家族（{预设}），改用 Auto")
-                任务 = "Auto"
-            elif "·" not in 任务:
-                # 补前缀后复用父类同一套执行逻辑；已带前缀（从老图抄过来）不再套一层
-                任务 = f"{家族}·{任务}"
+        家族 = ("QWI" if 预设.startswith("Qwen")
+                else "MOSS" if 预设.startswith("MOSS")
+                else "H3I" if 预设.startswith("H3-Image")
+                else "H3")
+        任务 = 规范化任务(task_type) or "auto"
+        if 任务 != "auto":
+            # 先确认这任务归当前家族，不归就明说并退回 auto。
+            # MOSS 放宽到 t2i：官方只有 caption/layout，t2i 当出图提示词的别名，
+            # 进父类后由「任务类型规范化」落到 caption
+            家族任务 = {"H3": {"t2va"}, "H3I": {"t2i", "i2i"}, "QWI": {"t2i", "i2i"},
+                        "MOSS": {"caption", "layout", "t2i"}}[家族]
+            if 任务 not in 家族任务:
+                _日志(f"提示词节点: 任务 {task_type} 不属于 {家族} 家族（{预设}），改用 auto")
+                任务 = "auto"
         return super().run(
             LLM, skill_preset, 任务, scene_direction, duration, output_language,
             temperature, max_tokens, **kwargs,

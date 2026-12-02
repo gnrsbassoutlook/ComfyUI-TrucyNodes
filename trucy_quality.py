@@ -66,8 +66,8 @@ def _解析shots(text):
 def 检查H3(text, duration=None, shot_count=0, task_type="", 图片数=0, 视频数=0, 音频数=0, 强制单镜=False):
     """H3 输出协议检查。返回问题列表（空 = 通过）。duration 单位秒，shot_count 0=Auto。
 
-    task_type=Ref2VA（或 Auto 但输出呈六段全参考形态）走 检查Ref2VA；
-    其余（T2VA/I2VA/FL2VA/L2VA）走基础模式检查。
+    task_type=ref2va（或 auto 但输出呈六段全参考形态）走 检查Ref2VA；
+    其余（t2va/i2va/fl2va/l2va）走基础模式检查。
     强制单镜=True（上游约束总闸开启时）：两种模式都追加单镜判定——
     全文只允许 [Shot 1]（按去重后的镜头编号计，retention 里重复引用 [Shot 1] 合法），
     禁止任何 At 切点时间码与 <scenetrans> 跨镜标记（不切镜 = 提示词内无切镜指令）。
@@ -87,10 +87,12 @@ def 检查H3(text, duration=None, shot_count=0, task_type="", 图片数=0, 视�
         if "<scenetrans>" in text:
             issues.append("强制单镜模式下出现跨镜标记 <scenetrans>")
 
-    任务 = str(task_type or "").strip()
+    任务 = str(task_type or "").strip().lower()
+    if "·" in 任务:            # 历史图可能仍带家族前缀（H3·Ref2VA）
+        任务 = 任务.split("·")[-1].strip()
     呈全参考形态 = any(k in text for k in (
         "subject_definitions:", "retention_analysis:", "detailed_description:"))
-    if 任务 == "Ref2VA" or (任务 in ("", "Auto") and 呈全参考形态):
+    if 任务 == "ref2va" or (任务 in ("", "auto") and 呈全参考形态):
         return issues + 检查Ref2VA(text, duration=duration, shot_count=shot_count,
                          图片数=图片数, 视频数=视频数, 音频数=音频数)
 
@@ -313,7 +315,7 @@ def 检查QWI(text, aspect_ratio="", is_edit=False, image_count=0, 必须保留�
 
     if is_edit:
         if "\n\n" in prose:
-            issues.append("Edit 模式正文应为单段（检测到空行分段）")
+            issues.append("i2i 模式正文应为单段（检测到空行分段）")
         if image_count > 1:
             tags = set(re.findall(r"<image(\d+)>", prose))
             missing = {str(i) for i in range(1, image_count + 1)} - tags
@@ -349,6 +351,104 @@ def 修复QWI(text):
 
 
 # ---------------------------------------------------------------------------
+# H3-Image：契约检查（与 QWI 共用「宽高比行 + 分隔行」，只换标签规范与比例区间）
+# ---------------------------------------------------------------------------
+H3I比例行 = re.compile(r"^\s*宽高比\s*[:：]\s*(\d+(?:\.\d+)?)\s*[:：]\s*(\d+(?:\.\d+)?)\s*$")
+H3I英文比例行 = re.compile(r"^\s*Aspect\s+ratio\s*[:：]\s*(\d+(?:\.\d+)?)\s*[:：]\s*(\d+(?:\.\d+)?)\s*$",
+                          re.IGNORECASE)
+H3I比例下限 = 1 / 3.0   # 官方允许 1:3 ~ 3:1，超出就是模型自己编的
+H3I比例上限 = 3.0
+
+
+def 解析H3I比例(text):
+    """取首行「宽高比：W:H」的 (w, h)；没有 / 不成对 / 非正数时返回 None。"""
+    m = H3I比例行.match(str(text or "").split("\n", 1)[0].strip())
+    if not m:
+        return None
+    w, h = float(m.group(1)), float(m.group(2))
+    if w <= 0 or h <= 0:
+        return None
+    return w, h
+
+
+def 检查H3I(text, aspect_ratio="", is_edit=False, image_count=0, 必须保留文字=None):
+    """H3-Image 输出契约检查。返回问题列表（空 = 通过），只记日志不打断。"""
+    issues = []
+    text = str(text or "")
+    if not text.strip():
+        return ["输出为空"]
+
+    lines = text.split("\n")
+    first = lines[0].strip() if lines else ""
+    if not first.startswith("宽高比："):
+        issues.append("首行不是「宽高比：」行（ComfyUI 流水线格式要求）")
+    if "===== PROMPT =====" not in text:
+        issues.append("缺少 ===== PROMPT ===== 分隔行")
+
+    prose = text.split("===== PROMPT =====", 1)[1].strip() if "===== PROMPT =====" in text else text
+    if not prose.strip():
+        issues.append("提示词正文为空（只有宽高比行或分隔行）")
+
+    比例 = 解析H3I比例(text)
+    if 比例:
+        value = 比例[0] / 比例[1]
+        if value < H3I比例下限 or value > H3I比例上限:
+            issues.append(f"宽高比 {比例[0]:g}:{比例[1]:g} 超出官方允许范围 1:3 ~ 3:1")
+
+    ratio = str(aspect_ratio or "").strip()
+    if ratio and ratio in 去引号内容(prose):
+        issues.append(f"宽高比 {ratio} 写进了提示词正文（应只在「宽高比：」行，正文禁出现）")
+
+    issues.extend(检查空话(prose))
+
+    if is_edit:
+        if "\n\n" in prose:
+            issues.append("i2i 正文应为单段（检测到空行分段）")
+        if image_count > 1:
+            tags = set(re.findall(r"<Picture\s+(\d+)>", prose, flags=re.IGNORECASE))
+            missing = {str(i) for i in range(1, image_count + 1)} - tags
+            if missing:
+                issues.append(f"多图编辑缺少 <Picture N> 标记: {sorted(missing, key=int)}")
+
+    for lit in (必须保留文字 or []):
+        if lit and lit not in text:
+            issues.append(f"用户指定文字可能丢失: 「{lit[:40]}」")
+
+    return issues
+
+
+def 修复H3I(text):
+    """H3-Image 确定性修复：先按 QWI 那套契约清理；若模型照官方原生格式输出
+    （```text 围栏 + 末尾 `Aspect ratio: 3:4`），再确定性重排成节点契约。
+    幂等：已是契约格式时第二次运行不再改动。"""
+    notes = []
+    text, 已修 = 修复QWI(text)
+    notes.extend(已修)
+    if "===== PROMPT =====" in text:
+        return text, notes
+
+    比例 = ""
+    正文行 = []
+    for 行 in str(text or "").split("\n"):
+        if re.match(r"^\s*```[\w-]*\s*$", 行):
+            continue
+        m = H3I英文比例行.match(行) or H3I比例行.match(行)
+        if m and not 比例:
+            比例 = f"{m.group(1)}:{m.group(2)}"
+            continue
+        正文行.append(行)
+    正文 = "\n".join(正文行).strip()
+    if not 正文:
+        return text, notes
+    if 比例:
+        notes.append(f"按官方原生输出重排为「宽高比：{比例}」+ 分隔行")
+    else:
+        notes.append("官方原生输出缺 Aspect ratio，已只重排围栏（宽高比待人工确认）")
+    头 = f"宽高比：{比例}\n\n" if 比例 else ""
+    return f"{头}===== PROMPT =====\n{正文}", notes
+
+
+# ---------------------------------------------------------------------------
 # MOSS-Image（Prompt Enhancer）
 # ---------------------------------------------------------------------------
 MOSS分隔行 = "===== PROMPT ====="
@@ -377,7 +477,7 @@ def 解析MOSS(text):
     return 尺寸, 正文.strip()
 
 
-def 检查MOSS(text, mode="Caption", aspect_hint=""):
+def 检查MOSS(text, mode="caption", aspect_hint=""):
     """MOSS-Image 输出契约检查。返回问题列表（空 = 通过），只记日志不打断。"""
     问题 = []
     原文 = str(text or "")
@@ -387,21 +487,22 @@ def 检查MOSS(text, mode="Caption", aspect_hint=""):
     尺寸, 正文 = 解析MOSS(原文)
     if not 正文:
         return ["提示词正文为空（可能只有尺寸行或分隔行）"]
-    if mode not in ("Caption", "Layout"):
-        # Auto：按输出形态反推（有尺寸行或分隔行就是 Layout 稿）
-        mode = "Layout" if (尺寸 is not None or MOSS分隔行 in 原文) else "Caption"
+    mode = str(mode or "").strip().lower()
+    if mode not in ("caption", "layout"):
+        # auto：按输出形态反推（有尺寸行或分隔行就是 layout 稿）
+        mode = "layout" if (尺寸 is not None or MOSS分隔行 in 原文) else "caption"
 
-    if mode != "Layout":
+    if mode != "layout":
         if 正文.lstrip().startswith("{"):
-            问题.append("Caption 模式输出了 JSON（应只给散文描述）")
+            问题.append("caption 模式输出了 JSON（应只给散文描述）")
         问题.extend(检查空话(正文))
         if 尺寸 is not None:
-            问题.append("Caption 模式出现了「尺寸：」行（该行仅 Layout 需要）")
+            问题.append("caption 模式出现了「尺寸：」行（该行仅 layout 需要）")
         return 问题
 
-    # —— Layout ——
+    # —— layout ——
     if 尺寸 is None:
-        问题.append("缺少「尺寸：WxH」行（Layout 必须显式声明画布）")
+        问题.append("缺少「尺寸：WxH」行（layout 必须显式声明画布）")
     else:
         for 名, 值 in zip(("宽", "高"), 尺寸):
             if 值 <= 0 or 值 % 16 != 0:
@@ -409,7 +510,7 @@ def 检查MOSS(text, mode="Caption", aspect_hint=""):
     if MOSS分隔行 not in 原文:
         问题.append(f"缺少 {MOSS分隔行} 分隔行")
     if 正文.count("\n"):
-        问题.append("Layout 正文应为单行 JSON（检测到换行）")
+        问题.append("layout 正文应为单行 JSON（检测到换行）")
 
     数据 = None
     try:
@@ -417,19 +518,19 @@ def 检查MOSS(text, mode="Caption", aspect_hint=""):
 
         数据 = json.loads(正文)
     except Exception as 错:
-        问题.append(f"Layout JSON 无法解析：{str(错)[:80]}")
+        问题.append(f"layout JSON 无法解析：{str(错)[:80]}")
         return 问题
 
     if not isinstance(数据, dict):
-        return 问题 + ["Layout 顶层不是 JSON 对象"]
+        return 问题 + ["layout 顶层不是 JSON 对象"]
     键集 = set(数据.keys())
     if 键集 != MOSS根键:
         多 = sorted(键集 - MOSS根键)
         缺 = sorted(MOSS根键 - 键集)
         if 多:
-            问题.append(f"Layout 出现非法字段 {多}（编译器会拒绝）")
+            问题.append(f"layout 出现非法字段 {多}（编译器会拒绝）")
         if 缺:
-            问题.append(f"Layout 缺少必需字段 {缺}")
+            问题.append(f"layout 缺少必需字段 {缺}")
     if 数据.get("bbox_coord_space") != "abs_centralized":
         问题.append("bbox_coord_space 应为 abs_centralized（说明未做中心化编译）")
     if 数据.get("bbox_format") != "yxyx":
@@ -488,8 +589,8 @@ def 检查MOSS(text, mode="Caption", aspect_hint=""):
     return 问题
 
 
-def 修复MOSS(text, mode="Auto"):
-    """确定性修复：Layout 忘做中心化时，按官方编译规则替模型算好。
+def 修复MOSS(text, mode="auto"):
+    """确定性修复：layout 忘做中心化时，按官方编译规则替模型算好。
 
     实测小模型常见失误——格式、结构、字段全对，唯独把 bbox 写成左上角像素
     就交了（忘了减半宽半高）。这是纯算术、结果唯一，不该指望模型算准：
@@ -501,7 +602,8 @@ def 修复MOSS(text, mode="Auto"):
     notes = []
     原文 = str(text or "")
     尺寸, 正文 = 解析MOSS(原文)
-    if mode == "Caption" or not 尺寸 or not 正文.lstrip().startswith("{"):
+    mode = str(mode or "").strip().lower()
+    if mode == "caption" or not 尺寸 or not 正文.lstrip().startswith("{"):
         return 原文, notes
     try:
         import json
@@ -544,7 +646,7 @@ def 修复MOSS(text, mode="Auto"):
         新正文 = json.dumps(数据, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     except (TypeError, ValueError):
         return 原文, notes
-    notes.append(f"Layout 自动中心化：{len(框表)} 个 bbox 按 W//2={半宽}、H//2={半高} 换算为 yxyx")
+    notes.append(f"layout 自动中心化：{len(框表)} 个 bbox 按 W//2={半宽}、H//2={半高} 换算为 yxyx")
     return f"尺寸：{宽}x{高}\n\n{MOSS分隔行}\n{新正文}", notes
 
 

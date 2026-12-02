@@ -632,7 +632,10 @@ def 收集音频(kwargs, 日志=_日志):
 _H3类目 = {"图片": "Picture", "视频": "Video", "音频": "Audio"}
 
 # 标签家族登记册（严格匹配用：自动识别只认这些 Skill id，别的猜不出就不猜）
-H3标签家族 = ("h3-prompt-writing",)
+H3标签家族 = (
+    "h3-prompt-writing",        # 官方 H3 视频提示词
+    "h3-image-prompt-writing",  # 官方 H3-Image 图像提示词（同样用 <Picture N>）
+)
 QWI标签家族 = (
     "qwen-image-2-1-prompter",           # 官方 8 步法 Skill
     "qwen-image-t2i-system-prompt",      # XB 转换版：官方 T2I 完整规范

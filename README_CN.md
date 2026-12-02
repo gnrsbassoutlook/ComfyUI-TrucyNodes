@@ -10,11 +10,45 @@ TrucyNodes 是一套为 AI 影视工作流量身定制的专业节点包。它�
 
 ---
 
+### [2026-12-02·晚] 任务菜单统一小写裸值 + MOSS 移出素材节点 + 示例工作流补齐
+
+🧭 **严格归类：四个家族各有哪些任务**（这张表是唯一事实来源，菜单只是它的入口）
+
+| 家族（技能预设） | 官方 Skill | 官方能力（严格分类） | 下拉项 | 挂在哪个节点 |
+|---|---|---|---|---|
+| **H3 Video** `H3（MiniMax 视频提示词）` | `h3-prompt-writing` | 文生视频 `t2va`；**i2v**：`i2va` 首帧 / `fl2va` 首尾帧 / `l2va` 尾帧；**ref2v**：`ref2va` 全参考 | `t2va` `i2va` `fl2va` `l2va` `ref2va` | `t2va` 在 **Prompt (T2V/T2I)**；其余四个在 **Prompt (Ref2V/I2I)** |
+| **Qwen-Image 2.1** | `qwen-image-2-1-prompter` | 文生图 `t2i`；**i2i**：`i2i`（含多图参考） | `t2i` `i2i` | `t2i` 在 **Prompt (T2V/T2I)**；`i2i` 在 **Prompt (Ref2V/I2I)** |
+| **H3-Image** | `h3-image-prompt-writing` | 文生图 `t2i`；**i2i**：`i2i`（含多图参考） | `t2i` `i2i` | 同上 |
+| **MOSS-Image** | `moss-image-prompt-enhancer` | 出图提示词 `caption` / 像素版面 `layout`；**无 i2i** | `t2i`（别名）`caption` `layout` | 全在 **Prompt (T2V/T2I)**；**素材节点不出现** |
+
+⚠️ **i2i / i2v / ref2v 是三个不同的东西，别混**
+
+*   **i2i（图片编辑）= 输入图是「要改的素材」，不是某一帧。** 单图改图和多图参考合成**都是同一件事** —— 多图参考只是 i2i 的一种用法，不是另一类任务。所以菜单里只有一个 `i2i`：接 1 张就是普通改图，接 2~9 张就是多图参考编辑。Qwen 用 `<imageN>` 标记、H3-Image 用 `<Picture N>`，两边都支持多图（官方上限 16 张，本插件 9 槽）。
+*   **i2v（图生视频）= 输入图是成片的「某一帧」。** `i2va` 当第一帧往前推、`fl2va` 首尾两帧夹住中间过程、`l2va` 当最后一帧倒推开局。图在时间轴上有确定位置。
+*   **ref2v（全参考生视频）= 输入图/音频是「主体、风格、道具、场景的定义」，不是任何一帧。** `ref2va` 走完全不同的六段式（`subject_definitions` → `summary` → `retention_analysis` → `detailed_description` → `overall_soundscape` → `non_diegetic_music`），写的是"这些参考元素在片子里以什么形态出现、保留到什么程度"，跟 i2v 的"从这一帧动到那一帧"不是一回事。
+*   一句话记：**i2i 改图、i2v 定帧、ref2v 定角**。
+
+📌 **四处菜单约定**
+*   **一律小写裸值**：`i2va` 不再写成 `H3·I2VA`，`i2i` 不再写成 `QWI·Edit` / `H3I·Edit`。家族由上面的「技能预设」决定，节点内按预设认领，不属于本家族就明说一句并退回 `auto`。
+*   **`t2i` 与 `i2i` 都是共用项**：同一个 `t2i` 服务 Qwen / H3-Image / MOSS，同一个 `i2i` 服务 Qwen / H3-Image——按预设自动分派，不用来回换节点。
+*   **MOSS 的 `t2i` 是别名**：官方只有 caption / layout 两种交付物，`t2i` 落到 `caption`（散文式出图提示词），预加载的附录也按 caption 走（不加载 layout 的坐标规则）。
+*   **MOSS 不出现在素材节点**：官方 MOSS-Image 只有 caption / layout 两种**文生图**交付物，没有 i2i 图片编辑能力，放在 `Prompt (Ref2V/I2I)` 的预设下拉里只会误导。MOSS 三个入口（`t2i` / `caption` / `layout`）全在 **Prompt (T2V/T2I)**。等 MOSS 团队放出 Edit 能力，把 `素材预设选项` 那行过滤去掉即可恢复。
+*   **历史图里的老值照常能跑**（`H3·I2VA` / `QWI·Edit` / `H3I·T2I` / `T2I` / `Caption`）：节点先剥前缀、再大小写归一，`Edit` 自动认成 `i2i`；只是下拉里选不到了。
+
+🧪 **示例工作流补到 6 份**（`workflow/`）：`01_H3_prompt`（t2va）、`02_QWI_T2I_prompt`、`03_MOSS_caption_prompt`、`04_H3Image_T2I_prompt`、`05_MOSS_T2I_prompt`（别名）、`06_H3Image_i2i`（带 LoadImage，预设换成 Qwen 即 QWI i2i）。
+
+### [2026-12-02] 新增 H3-Image 家族：MiniMax 官方图像提示词（H3 视频原样保留）
+🖼️ **第四家族 `H3-Image（MiniMax 图像提示词）`**——MiniMax 官方仓库 `MiniMax-AI/MiniMax-H3-Image` 的 `skills/h3-image-prompt-writing` 已内置到 `skills/`（`SKILL.md` + `references/t2i-en.txt` + `references/edit-en.txt`）。任务两个：**T2I**（`Prompt (T2V/T2I)`，文生图）与 **Edit**（`Prompt (Ref2V/I2I)`，i2i 图片编辑，单图/多图都算，`<Picture N>` 按供给顺序引用）。
+🧱 **H3 视频一个字没动**——`H3（MiniMax 视频提示词）`、`h3-prompt-writing`、`base-en.txt` / `ref-en.txt`、六段式与时间码全部原样；H3-Image 是另一套规范（英文整图描述 + 宽高比），两者只在 `<Picture N>` 标签上共用。老工作流存的预设值与任务值照常命中。
+📐 **输出契约与 QWI 同款**：首行 `宽高比：W:H` → 空行 → `===== PROMPT =====` → 正文。模型照官方原生格式吐 ```text 围栏 + `Aspect ratio: 3:4` 时，节点自动确定性改写成该契约（幂等）。
+🛡️ **新增 H3-Image 质量检查（零打断）**：首行/分隔行缺失、比例越界（超 1:3~3:1）、比例混进正文、空话质量词、Edit 分段、多图缺 `<Picture N>`、用户引号文字丢失——只记日志，输出照常流向下游。
+🔎 **Auto 自己判断**：有参考图 → Edit（预加载 `edit-en.txt`）；无图 → T2I（预加载 `t2i-en.txt`）。附录只注入对应那本，不双份。`h3-image*` 前缀的自家/第三方 Skill 可直接挂，跨家族会忽略并回退内置。
+
 ### [2026-10-29] 提示词节点按「要不要吃素材」一分为二 + Skill Loader 可直接挑文件
 ✂️ **一个节点拆成两个，各有各的下拉**——原来那个 `Prompt (H3/QWI)` 一个下拉塞了 10 项（三家族的六种输入形态混在一起），纯文生图时下面还挂着 9 个图槽 3 个音槽的空位。现在按输入形态分开：
-*   **`Prompt (T2V/T2I)`**：零媒体槽，任务下拉 `Auto / T2VA / T2I / Caption / Layout`。纯文生视频、纯文生图、MOSS 长描述与版面全在这儿。
-*   **`Prompt (Ref2V/I2I)`**：9 图 + 3 音槽位不变，任务下拉 `Auto / H3·I2VA / H3·FL2VA / H3·L2VA / H3·Ref2VA / QWI·Edit`。首帧、首尾帧、尾帧、全参考、图生图都在这儿。
-*   **老工作流不红框**：老节点类名 `TrucyPromptH3QWI`、端口顺序、执行逻辑一个字没改，只是显示名换成 `Prompt (Ref2V/I2I)`。历史图里存的老值（比如 `H3·T2VA`）直接跑仍然正常，只是下拉里选不到了——想改就换到新节点上。
+*   **`Prompt (T2V/T2I)`**：零媒体槽，任务下拉 `auto / t2va / t2i / caption / layout`。纯文生视频、纯文生图（Qwen / H3-Image / MOSS）、MOSS 长描述与版面全在这儿。
+*   **`Prompt (Ref2V/I2I)`**：9 图 + 3 音槽位不变，任务下拉 `auto / i2va / fl2va / l2va / ref2va / i2i`。首帧、首尾帧、尾帧、全参考、图生图（i2i）都在这儿。
+*   **任务值是裸值，家族由预设决定**：`t2i` 一项同时服务 Qwen / H3-Image / MOSS，`i2i` 一项同时服务 Qwen / H3-Image。历史图里存的老写法（`H3·T2VA` / `QWI·Edit`）直接跑仍然正常，只是下拉里选不到了。
 🧩 **Skill Loader 上多了个「选择 .md 文件」按钮**——原来那两个要你手动往里粘正文的输入框（加载文件名 / 加载文件内容）已藏起来，换成一个按钮：点开挑本地文件，`.md` / `.txt` 都认，**支持多选**（第一个优先取 `SKILL.md` 当正文，其余以 `===== 文件名 =====` 分块追加，等于"正文 + references"一次带进来）。选完自动切到「自动选择」，状态行写明加载了哪份、带几份附录；「清除」退回内置。纯前端读取，文件不出本机。
 🎯 **跨家族选错会明说**：新节点不带家族前缀，选了跟当前预设不匹配的任务（比如 QWI 预设下选 `T2VA`）会记一行「任务 X 不属于 Y 家族，改用 Auto」，而不是闷着跑。
 
@@ -118,12 +152,12 @@ TrucyNodes 是一套为 AI 影视工作流量身定制的专业节点包。它�
 
 *   **🚀 Skill Loader Trucy**：扫描内置 `skills/`（及 `comfyUI-llama-TE/skills`，存在时自动兼容）；可固定选一个，也可交给大脑自动匹配。
 *   **🚀 Skill Runner Trucy · Chat**：大脑 + Skill + 提示词 → 文本，带 **12 个参考素材槽位**（🖼️ 图1-9 / 🎵 音1-3）。空槽位跳过并记日志，绝不卡流水线。（旧版通用「图片」端口已删除——9 个编号图槽全覆盖，老工作流里连它的线需改一次。）
-*   **🚀 Skill Runner Trucy · Prompt (T2V/T2I)**：**零媒体槽**的纯文本提示词节点——只有一个 LLM 口、一句话创意，任务下拉 `Auto / T2VA / T2I / Caption / Layout`。文生视频、文生图、MOSS 的 Caption 与 Layout 都在这儿。节点里没有 9 图 3 音那些空槽位，宽度只有带素材版的一半。
-*   **🚀 Skill Runner Trucy · Prompt (Ref2V/I2I)**：**带素材**的提示词节点——9 个参考图 + 3 个参考音频槽位，任务下拉 `Auto / H3·I2VA / H3·FL2VA / H3·L2VA / H3·Ref2VA / QWI·Edit`。首帧、首尾帧、尾帧、全参考、图生图都在这儿。
+*   **🚀 Skill Runner Trucy · Prompt (T2V/T2I)**：**零媒体槽**的纯文本提示词节点——只有一个 LLM 口、一句话创意，任务下拉 `auto / t2va / t2i / caption / layout`。文生视频、文生图（Qwen / H3-Image / MOSS）、MOSS 的 caption 与 layout 都在这儿，**MOSS 预设只在这个节点出现**。节点里没有 9 图 3 音那些空槽位，宽度只有带素材版的一半。
+*   **🚀 Skill Runner Trucy · Prompt (Ref2V/I2I)**：**带素材**的提示词节点——9 个参考图 + 3 个参考音频槽位，任务下拉 `auto / i2va / fl2va / l2va / ref2va / i2i`（**没有 MOSS**：MOSS 只有文生图，没有 i2i）。首帧、首尾帧、尾帧、全参考、i2i 图片编辑（Qwen 与 H3-Image 共用 `i2i`）都在这儿。
     两个节点共用同一套执行链、同一套质量层、同一套采样微调控件，差别只是「这次要不要吃素材」。**老节点类名与端口一个没动**，所以历史工作流不会红框；把纯文本任务从老节点挪到新节点，只是下拉变短，不是能力变化。
 *   **🧩 第三方 Skill 可直接用**：把 GitHub 上拿到的 skill 目录整个丢进 `skills/`，刷新页面即出现在 `Skill Loader` 下拉，**不需要合并附录、不需要重启**。规则有三条：① 内置三家的 `references` 按任务精选加载，第三方则**全量自动兜底注入**（最多 6 份、单份 ≤24000 字符、合计 ≤48000 字符，超限跳过并记日志，绝不截断）；② 图像预设允许同家族 skill（`qwen-image*` / `moss*` 前缀），跨家族才回退内置；③ H3 预设不设限，任意 skill 都能挂。想临时试一份不落盘，用 Loader 的「加载文件内容」直接粘。
     **想试一份现成的？** `Skill Loader Trucy` 节点上有个 **「选择 .md 文件」按钮**（原来那两个塞正文的输入框已藏起来）——点一下就能从本地磁盘挑文件，`.md` / `.txt` 都认，**支持多选**：第一个（优先 `SKILL.md`）当正文，其余按 `===== 文件名 =====` 分块追加在后面，所以"SKILL.md + references/*.md"可以一次选进来。选完自动把下拉切到「自动选择」，状态行会写清加载了哪份、带几份附录；「清除」按钮退回内置 Skill。这条路只在本次会话生效，长期用还是放进 `skills/`。
-    **纯文本同样能用**：9 个参考图 + 3 个参考音频槽位全部为 optional，`H3·T2VA` / `QWI·T2I` / `MOSS·Caption` 三类任务**不接任何素材**即可运行——一句话创意直接换成成品提示词。`workflow/` 目录备了三份最小工作流（只有「LLM Loader → Prompt (T2V/T2I) → 文本预览&保存」，不含 diffusion/CLIP/VAE），拖进 ComfyUI 或从侧边栏 *Trucy Prompt* 分组打开即可。
+    **纯文本同样能用**：9 个参考图 + 3 个参考音频槽位全部为 optional，`t2va` / `t2i` / `caption` 三类任务**不接任何素材**即可运行——一句话创意直接换成成品提示词。`workflow/` 目录备了 **6 份最小示例**（只有「LLM Loader → Prompt → 文本预览&保存」，不含 diffusion/CLIP/VAE）：`01_H3_prompt`（t2va）、`02_QWI_T2I_prompt`、`03_MOSS_caption_prompt`、`04_H3Image_T2I_prompt`、`05_MOSS_T2I_prompt`（别名）、`06_H3Image_i2i`（带一张 LoadImage）。拖进 ComfyUI 或从侧边栏 *Trucy Prompt* 分组打开即可。
 *   **🚀 Skill Runner Trucy · Unload Model**：采样前释放本地 GGUF 显存；把「上游」通配输入接到提示词节点输出即可固定执行顺序。
 *   **采样微调**（Chat / Prompt / VLM Runner 三个执行节点都有，每项默认 = 「不指定、不发」，老工作流零行为变化）：`top_p` / `seed` 是 OpenAI 标准请求字段（本地 GGUF / LM Studio / 远程API 都按请求生效）；`top_k` / `重复惩罚` 是 llama.cpp 专有字段（本地 GGUF 与 LM Studio 生效，严格 OpenAI 兼容 API 没有这俩字段——被 400 拒绝时自动去掉重试，不打断流水线）；`保留思考过程` 仅本地 GGUF 思考型模型生效。详见第 8 节。
 *   **推理后自动卸载**（Chat / Prompt / VLM Runner 三个执行节点都有，默认关）：仅本地 GGUF 生效，本次推理完成后自动卸载模型释放显存（下次推理重新加载，略慢）。多个执行节点共用一个 LLM Loader 时建议只挂在最后一个上；也可以继续用专用的「卸载模型」节点。远程API / 局域网LM Studio 下无效（模型不在本机）。
@@ -156,12 +190,15 @@ TrucyNodes 是一套为 AI 影视工作流量身定制的专业节点包。它�
 
 ### 10. MOSS-Image Prompt Enhancer（提示词节点第三家族，内置 Skill）
 
-MOSS 官方仓库 `OpenMOSS/MOSS-Image` 里的 `skills/moss-image-prompt-enhancer` 已原样内置到 `skills/`，对应 **`Prompt (T2V/T2I)`** 节点（零媒体槽那个）的预设 **`MOSS-Image（提示词增强）`**，任务下拉给两个：
+MOSS 官方仓库 `OpenMOSS/MOSS-Image` 里的 `skills/moss-image-prompt-enhancer` 已原样内置到 `skills/`，对应 **`Prompt (T2V/T2I)`** 节点（零媒体槽那个）的预设 **`MOSS-Image（提示词增强）`**，任务下拉给三个：
 
-*   **MOSS·Caption**：一句粗糙创意 → 长描述散文（主体 / 动作 / 环境 / 镜头 / 光线 / 材质 / 色调），可直接喂任何生图模型，**不带任何字段包装**。
-*   **MOSS·Layout**：像素级版面控制（类似 Ideogram 那类「指定哪块放什么」的本事）——画布宽高取 16 的倍数 + 扁平 `items` 数组 + 绝对像素框，用于海报、多面板、精确文字排版。
+*   **`t2i`（别名，最常用）**：官方只有 caption / layout 两种交付物，没有独立的 t2i；但「文生图」是它最常见的用法（实际上 90% 以上就只用这一档），所以 `t2i` 直接落到 `caption`（附录也按 caption 走，不加载 layout 的坐标规则）。
+*   **`caption`**：一句粗糙创意 → 长描述散文（主体 / 动作 / 环境 / 镜头 / 光线 / 材质 / 色调），可直接喂任何生图模型，**不带任何字段包装**。
+*   **`layout`**：像素级版面控制（类似 Ideogram 那类「指定哪块放什么」的本事）——画布宽高取 16 的倍数 + 扁平 `items` 数组 + 绝对像素框，用于海报、多面板、精确文字排版。
 
-**输出契约（Layout）**：第一行 `尺寸：WxH`（这是给生图端的参数，**不进提示词正文**）→ 空一行 → `===== PROMPT =====` → 分隔行后**只放一行紧凑 JSON**，根字段仅允许 `summary` / `items` / `bbox_coord_space` / `bbox_format`（后两者固定为 `abs_centralized` / `yxyx`）。
+> **MOSS 只在 `Prompt (T2V/T2I)` 出现**：官方没有 i2i 图片编辑，所以 `Prompt (Ref2V/I2I)` 的预设下拉里**没有这一项**。等 MOSS 团队放出 Edit 能力，把 `trucy_skill_runner.py` 里 `素材预设选项` 的过滤条件去掉，它就会自动回到素材节点。
+
+**输出契约（layout）**：第一行 `尺寸：WxH`（这是给生图端的参数，**不进提示词正文**）→ 空一行 → `===== PROMPT =====` → 分隔行后**只放一行紧凑 JSON**，根字段仅允许 `summary` / `items` / `bbox_coord_space` / `bbox_format`（后两者固定为 `abs_centralized` / `yxyx`）。
 
 **坐标由模型自己算，不用你手算**：官方流程是「写 draft.json → 跑 compile_prompt.py」，但节点里没有 shell、也没有文件系统，所以把这套换算内化进了 Skill 与 `references/compile-rules.md`——`v1=floor(y1)−H//2`、`v2=floor(x1)−W//2`、`v3=ceil(y2)−H//2`、`v4=ceil(x2)−W//2`，输出顺序 `y1,x1,y2,x2`；**负值表示位于画面中心左上，属正常结果，严禁钳零**。
 
@@ -170,10 +207,30 @@ MOSS 官方仓库 `OpenMOSS/MOSS-Image` 里的 `skills/moss-image-prompt-enhance
 *   只记日志不打断的问题：画布宽高非 16 倍数、缺「尺寸：」行、缺 `===== PROMPT =====`、JSON 不可解析、根字段非法或缺失、`bbox_coord_space` / `bbox_format` 写错、框越界或顺序写反（xyxy）、Caption 模式误输出 JSON、8K / masterpiece 一类空话质量词。
 
 **怎么用**：
-*   **纯文本即可跑**：9 个参考图 + 3 个参考音频槽位全为 optional，一个槽都不接就行；`workflow/03_MOSS_caption_prompt.json` 是现成的最小图（只有 LLM Loader → Prompt → 文本预览&保存）。
-*   **采样**：Caption 温度 0.6~0.8 / max_tokens ≥2048；Layout 0.4~0.6 / ≥4096（Layout 是长 JSON，高温容易漏 `items` 或把 bbox 写歪，写歪了质量层会报）。
+*   **纯文本即可跑**：零媒体槽，一句话创意就够；`workflow/03_MOSS_caption_prompt.json`（caption）与 `workflow/05_MOSS_T2I_prompt.json`（t2i 别名）是现成的最小图（只有 LLM Loader → Prompt → 文本预览&保存）。
+*   **采样**：caption 温度 0.6~0.8 / max_tokens ≥2048；layout 0.4~0.6 / ≥4096（layout 是长 JSON，高温容易漏 `items` 或把 bbox 写歪，写歪了质量层会报）。
 *   **同家族 Skill 可替换**：`moss*` 前缀的自家 / 第三方 Skill 能直接挂进 MOSS 预设；H3 风格或 `qwen-image*` 家族的 Skill 会被忽略并回退内置（跨家族只在日志里说一声）。
-*   **MOSS 是纯文生图 Skill**，没有图片编辑任务。接了参考图节点仍会按素材清单一起发送，但官方 Skill 不定义编辑语义——要改图请走 `Qwen-Image-2.1 · Edit`。
+*   **MOSS 是纯文生图 Skill**，没有图片编辑任务，所以它不在素材节点的预设里；要改图请走 `Qwen-Image-2.1 · i2i` 或 `H3-Image · i2i`。
+
+### 11. H3-Image Prompt Writing（提示词节点第四家族，内置 Skill）
+
+MiniMax 官方仓库 `MiniMax-AI/MiniMax-H3-Image` 里的 `skills/h3-image-prompt-writing` 已内置到 `skills/`（`SKILL.md` + `references/t2i-en.txt` + `references/edit-en.txt`），对应预设 **`H3-Image（MiniMax 图像提示词）`**。
+
+**和 H3 视频是两套独立规范，互不影响**：H3 视频仍然是 `H3（MiniMax 视频提示词）` + `h3-prompt-writing`（`base-en.txt` / `ref-en.txt`、六段式、时间码、音效），一个字没改；H3-Image 只走 `h3-image-prompt-writing`（`t2i-en.txt` / `edit-en.txt`、英文整图描述 + 宽高比）。两者共用 `<Picture N>` 标签规范。
+
+任务两个：
+
+*   **`i2i`**（在 `Prompt (Ref2V/I2I)` 节点，带参考图；官方最多 16 张，本插件 9 个槽）：先用 `<Picture N>` 按供给顺序给每张图定义角色（主体 / 身份 / 属性 / 构图 / 文字），再写目标画面与各自关系，最后交代哪些保持不变——**单段**。与 Qwen 的 `i2i` 是同一个下拉项，按技能预设自动分家族。
+*   **`t2i`**（在 `Prompt (T2V/T2I)` 节点，零素材）：英文整图描述（用途 / 构图 / 主体 / 风格 / 画面文字），并给宽高比；画面里的文字用引号逐字保留原语言。
+
+**输出契约（与 QWI 同款，方便下游解析）**：第一行 `宽高比：W:H`（官方允许 1:3 ~ 3:1）→ 空一行 → `===== PROMPT =====` → 只放提示词正文。
+
+**质量层（零打断，与 H3/QWI 同一套开关）**：首行缺「宽高比：」、缺分隔行、比例越界（超 1:3~3:1）、比例混进正文、空话质量词、i2i 正文分段、多图缺 `<Picture N>`、用户引号文字丢失——都只记日志。额外一层**确定性重排**：模型若照官方原生格式输出 ```text 围栏 + `Aspect ratio: 3:4`，节点会自动改写成上面的契约（幂等，重复运行不再动）。
+
+**怎么用**：
+*   `aspect_ratio` 填 `3:4` / `16:9` / `1:1`（留空由模型按构图判断）；`constraints` 写不许改的内容；`reference_context` 写人物身份 / 关系。
+*   **同家族 Skill 可替换**：`h3-image*` 前缀的自家 / 第三方 Skill 能直接挂进 H3-Image 预设；H3 视频、`qwen-image*`、`moss*` 家族的 Skill 会被忽略并回退内置（日志里说一声）。
+*   **auto 会自己判断**：有参考图 → 走 i2i（预加载 `edit-en.txt`）；没有 → 走 t2i（预加载 `t2i-en.txt`）。附录按任务只注入一本，不会两份都塞。
 
 ## 🛠️ 安装与推送
 
@@ -261,8 +318,8 @@ Python 版本 `pip install` 即可。也支持源码编译（见 `requirements.t
 |---|---|---|---|
 | H3 视频提示词 | 0.3~0.5 | ≥ 4096 | 结构化输出要稳，低温防分镜乱跑 |
 | QWI 图像提示词 | 0.5~0.7 | ≥ 4096 | — |
-| MOSS Caption | 0.6~0.8 | ≥ 2048 | 长散文，需要展开细节 |
-| MOSS Layout | 0.4~0.6 | ≥ 4096 | JSON 字段多，高温易漏 items/bbox；坐标错了下面质量层会报 |
+| MOSS caption（含 t2i 别名） | 0.6~0.8 | ≥ 2048 | 长散文，需要展开细节 |
+| MOSS layout | 0.4~0.6 | ≥ 4096 | JSON 字段多，高温易漏 items/bbox；坐标错了下面质量层会报 |
 | VLM 图片/视频描述 | 0.3~0.5 | 2048~4096 | 描述要准，别让模型发挥 |
 | Chat 创意对话 | 0.8~1.0 | 4096 | 越发散越有灵感，也越容易跑题 |
 
@@ -285,16 +342,16 @@ Python 版本 `pip install` 即可。也支持源码编译（见 `requirements.t
 
 | 任务 | 正文典型规模 | 非思考型 | 思考型 | 说明 |
 |---|---|---|---|---|
-| QWI·T2I（文生图） | 单段 150~300 字 | 2048 | 4096~8192 | 最短的一类，2048 就够 |
-| QWI·Edit（i2i 参考图编辑） | 单段 200~450 字，多图要逐图解耦 | 3072~4096 | 8192 | 参考图越多、要保留的属性越多，正文越长 |
-| H3·T2V（纯文生视频） | 六段式 800~1500 字 | 4096 | 8192 | 六段少一段，基本就是被截断 |
-| H3·i2v / FL2V / L2V（首尾帧） | 六段 + 首帧衔接，1000~1800 字 | 4096~6144 | 8192~12288 | 要写清「从首帧怎么动到末帧」 |
-| H3·Ref2V（参考生视频） | 六段 + 逐张参考图点名，1500~2500 字 | 8192 | 12288 | 9 图 + 3 音全接满时最长，别省 |
-| MOSS·Caption | 长散文 300~600 字 | 2048~3072 | 6144 | 要展开细节 |
-| MOSS·Layout | 紧凑 JSON（字段多，易膨胀） | 4096 | 8192 | 被截断会缺 `]` / `}`，质量层会报 |
+| QWI·t2i（文生图） | 单段 150~300 字 | 2048 | 4096~8192 | 最短的一类，2048 就够 |
+| QWI·i2i（图片编辑） | 单段 200~450 字，多图要逐图解耦 | 3072~4096 | 8192 | 参考图越多、要保留的属性越多，正文越长 |
+| H3·t2va（纯文生视频） | 六段式 800~1500 字 | 4096 | 8192 | 六段少一段，基本就是被截断 |
+| H3·i2va / fl2va / l2va（图生视频） | 六段 + 首帧衔接，1000~1800 字 | 4096~6144 | 8192~12288 | 要写清「从首帧怎么动到末帧」 |
+| H3·ref2va（参考生视频） | 六段 + 逐张参考图点名，1500~2500 字 | 8192 | 12288 | 9 图 + 3 音全接满时最长，别省 |
+| MOSS·caption | 长散文 300~600 字 | 2048~3072 | 6144 | 要展开细节 |
+| MOSS·layout | 紧凑 JSON（字段多，易膨胀） | 4096 | 8192 | 被截断会缺 `]` / `}`，质量层会报 |
 | VLM 图片/视频描述 | 200~600 字 | 2048~4096 | 6144 | 描述要准，别让模型发挥 |
 
-> **节点默认值**：两个提示词节点（`Prompt (T2V/T2I)` 与 `Prompt (Ref2V/I2I)` 共用同一段参数定义）默认都是 **8192**，可调范围 1024~32768；`Chat Trucy` 默认 4096；`VLM Runner Trucy` 默认 2048（只写短描述，够用）。QWI·T2I / Edit 填 4096 也够，8192 只是留余量——上限不是硬性消耗，模型该停就停，不会多花钱。
+> **节点默认值**：两个提示词节点（`Prompt (T2V/T2I)` 与 `Prompt (Ref2V/I2I)` 共用同一段参数定义）默认都是 **8192**，可调范围 1024~32768；`Chat Trucy` 默认 4096；`VLM Runner Trucy` 默认 2048（只写短描述，够用）。QWI·t2i / i2i 填 4096 也够，8192 只是留余量——上限不是硬性消耗，模型该停就停，不会多花钱。
 
 **怎么判断填少了**
 

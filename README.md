@@ -10,11 +10,45 @@ ComfyUI-TrucyNodes is a professional toolkit designed for AI cinematography work
 
 ---
 
+### [2026-12-02 · evening] Task values go lowercase + MOSS leaves the material node + six sample workflows
+
+🧭 **Strict classification: what each family can actually do** (this table is the source of truth; the dropdowns are just entry points)
+
+| Family (skill preset) | Official skill | Official capabilities (strict) | Dropdown values | Which node |
+|---|---|---|---|---|
+| **H3 Video** `H3（MiniMax 视频提示词）` | `h3-prompt-writing` | Text-to-video `t2va`; **i2v**: `i2va` first frame / `fl2va` first+last / `l2va` last frame; **ref2v**: `ref2va` full reference | `t2va` `i2va` `fl2va` `l2va` `ref2va` | `t2va` on **Prompt (T2V/T2I)**; the other four on **Prompt (Ref2V/I2I)** |
+| **Qwen-Image 2.1** | `qwen-image-2-1-prompter` | Text-to-image `t2i`; **i2i**: `i2i` (multi-reference included) | `t2i` `i2i` | `t2i` on **Prompt (T2V/T2I)**; `i2i` on **Prompt (Ref2V/I2I)** |
+| **H3-Image** | `h3-image-prompt-writing` | Text-to-image `t2i`; **i2i**: `i2i` (multi-reference included) | `t2i` `i2i` | same as above |
+| **MOSS-Image** | `moss-image-prompt-enhancer` | `caption` (image prompt) / `layout` (pixel layout); **no i2i** | `t2i` (alias) `caption` `layout` | all on **Prompt (T2V/T2I)**; **never in the material node** |
+
+⚠️ **i2i / i2v / ref2v are three different things**
+
+*   **i2i (image editing) — the input image is *material to be changed*, not a frame.** Single-image retouch and multi-image reference compositing are **the same task** — multi-reference is just a way of using i2i, not a separate category. Hence one `i2i`: 1 image = plain edit, 2–9 images = multi-reference editing. Qwen tags with `<imageN>`, H3-Image with `<Picture N>`; both accept multiple images (16 upstream, 9 slots here).
+*   **i2v (image-to-video) — the input image *is a frame*.** `i2va` anchors the first frame, `fl2va` brackets first and last, `l2va` gives the final frame and works backwards. The image has a fixed position on the timeline.
+*   **ref2v (full-reference video) — the input image/audio *defines* subject, style, props, set; it is never a frame.** `ref2va` uses a completely different six-section format (`subject_definitions` → `summary` → `retention_analysis` → `detailed_description` → `overall_soundscape` → `non_diegetic_music`) describing how each reference manifests and how much is retained — not "move from this frame to that frame".
+*   One line: **i2i edits, i2v pins a frame, ref2v casts a role.**
+
+📌 **Three dropdown rules**
+*   **All lowercase, no prefix**: `i2va`, not `H3·I2VA`; one `i2i`, not `QWI·Edit` / `H3I·Edit`. The family comes from the skill preset; a task that doesn't belong to it is reported and reverted to `auto`.
+*   **`t2i` and `i2i` are shared entries**: the same `t2i` serves Qwen / H3-Image / MOSS, the same `i2i` serves Qwen / H3-Image — dispatched by preset, no node hopping.
+*   **MOSS `t2i` is an alias** for `caption` (its official skill only defines caption / layout); appendix loading follows caption, so the layout coordinate rules are not injected.
+*   **MOSS is not in the material node**: the official MOSS-Image has only two text-to-image deliverables and no i2i, so it is filtered out of `Prompt (Ref2V/I2I)`'s preset list. When MOSS ships Edit, remove the filter on `素材预设选项` and it comes back automatically.
+*   **Prefix-era and uppercase values still run** (`H3·I2VA` / `QWI·Edit` / `H3I·T2I` / `T2I` / `Caption`): the node strips the prefix, lowercases, and maps the old `Edit` to `i2i`; they just can't be picked from the dropdown anymore.
+
+🧪 **Sample workflows now number six** (`workflow/`): `01_H3_prompt` (t2va), `02_QWI_T2I_prompt`, `03_MOSS_caption_prompt`, `04_H3Image_T2I_prompt`, `05_MOSS_T2I_prompt` (alias), `06_H3Image_i2i` (with a LoadImage — switch the preset to Qwen for QWI i2i).
+
+### [2026-12-02] New H3-Image family: MiniMax official image prompting (H3 video untouched)
+🖼️ **Fourth family `H3-Image（MiniMax 图像提示词）`** — `skills/h3-image-prompt-writing` from `MiniMax-AI/MiniMax-H3-Image` is bundled (`SKILL.md` + `references/t2i-en.txt` + `references/edit-en.txt`). Two tasks: **T2I** (on `Prompt (T2V/T2I)`) and **Edit** (on `Prompt (Ref2V/I2I)`, `<Picture N>` in supplied order — shares the dropdown entry with Qwen's Edit).
+🧱 **H3 video is byte-for-byte unchanged** — same preset, same `h3-prompt-writing`, same `base-en.txt` / `ref-en.txt`, same six-section format and time codes. H3-Image is a different spec that only shares the `<Picture N>` tags. Preset and task values stored in old graphs still resolve.
+📐 **Same output contract as QWI**: `宽高比：W:H` → blank line → `===== PROMPT =====` → body. If the model answers in the native ```` ```text ```` + `Aspect ratio: 3:4` shape, the node rewrites it deterministically (idempotent).
+🛡️ **H3-Image quality checks (log-only)**: missing ratio line or separator, ratio outside 1:3–3:1, ratio leaking into the body, filler quality words, multi-paragraph i2i bodies, missing `<Picture N>` on multi-image edits, lost quoted text.
+🔎 **Auto decides**: images present → Edit (`edit-en.txt`), none → T2I (`t2i-en.txt`); only one appendix is injected. `h3-image*` skills bind directly; cross-family skills are ignored with a fallback log.
+
 ### [2026-10-29] Prompt node split by "does this run eat material" + pick skill files right on the node
 ✂️ **One node becomes two, each with its own dropdown** — the old `Prompt (H3/QWI)` packed 10 task values (six input shapes across three families) into one dropdown, and a text-to-image run still had 9 image + 3 audio sockets hanging below it. Now it is split by input shape:
-*   **`Prompt (T2V/T2I)`**: zero media slots, dropdown `Auto / T2VA / T2I / Caption / Layout`. Pure text-to-video, text-to-image, and both MOSS tasks.
-*   **`Prompt (Ref2V/I2I)`**: the same 9 image + 3 audio slots, dropdown `Auto / H3·I2VA / H3·FL2VA / H3·L2VA / H3·Ref2VA / QWI·Edit`. First-frame, first-last-frame, last-frame, full-reference and image editing.
-*   **Old workflows stay green**: the old node's class name `TrucyPromptH3QWI`, port order and execution logic are unchanged — only the display name became `Prompt (Ref2V/I2I)`. Values already stored in old graphs (say `H3·T2VA`) still run fine; they just can no longer be picked from the shorter dropdown — move those runs to the new node.
+*   **`Prompt (T2V/T2I)`**: zero media slots, dropdown `auto / t2va / t2i / caption / layout`. Pure text-to-video, text-to-image (Qwen / H3-Image / MOSS) and both MOSS tasks — **MOSS only appears here**.
+*   **`Prompt (Ref2V/I2I)`**: the same 9 image + 3 audio slots, dropdown `auto / i2va / fl2va / l2va / ref2va / i2i` (**no MOSS** — it has no i2i). First-frame, first-last-frame, last-frame, full-reference and i2i image editing (one `i2i` shared by Qwen and H3-Image).
+*   **Values carry no prefix; the preset picks the family**: one `t2i` serves Qwen / H3-Image / MOSS and one `i2i` serves Qwen / H3-Image. Values stored in older graphs (`H3·T2VA`, `QWI·Edit`) still run — they just aren't listed anymore.
 🧩 **A "选择 .md 文件" button on Skill Loader** — the two paste-the-body fields are now hidden behind a file picker: `.md` / `.txt`, **multi-select supported** (the first file, preferring `SKILL.md`, becomes the body and the rest are appended as `===== filename =====` blocks, i.e. body + references in one shot). The dropdown flips to *auto*, the status line reports file name and appendix count, "清除" reverts. Pure browser-side reading, nothing leaves the machine.
 🎯 **Cross-family picks say so** — the new node's values carry no family prefix, so picking a task that doesn't belong to the current preset (e.g. `T2VA` under Qwen-Image-2.1) logs "task X does not belong to family Y, falling back to Auto" instead of quietly doing something else.
 
@@ -119,12 +153,12 @@ The real skill-executor family: **LLM Loader → Skill Loader → Chat / Prompt 
 
 *   **🚀 Skill Loader Trucy**: scans the bundled `skills/` (plus `comfyUI-llama-TE/skills` when present); fix one skill or let the brain auto-pick.
 *   **🚀 Skill Runner Trucy · Chat**: brain + skill + prompt → text, with **12 reference slots** (🖼️ images 1-9 / 🎵 audio 1-3). Empty slots are skipped and logged, never crash the pipeline. (The old generic `图片` port is gone — the 9 image slots cover it with exact numbering.)
-*   **🚀 Skill Runner Trucy · Prompt (T2V/T2I)**: the **zero-media-slot** variant — one LLM port, one rough sentence, task dropdown `Auto / T2VA / T2I / Caption / Layout`. Text-to-video, text-to-image and both MOSS tasks live here. No row of empty image/audio sockets, so the node is about half the width of its material-handling sibling.
-*   **🚀 Skill Runner Trucy · Prompt (Ref2V/I2I)**: the **material-handling** variant — 9 reference-image slots + 3 reference-audio slots, task dropdown `Auto / H3·I2VA / H3·FL2VA / H3·L2VA / H3·Ref2VA / QWI·Edit`. First-frame, first-last-frame, last-frame, full-reference and image editing live here.
+*   **🚀 Skill Runner Trucy · Prompt (T2V/T2I)**: the **zero-media-slot** variant — one LLM port, one rough sentence, task dropdown `auto / t2va / t2i / caption / layout`. Text-to-video, text-to-image (Qwen / H3-Image / MOSS) and both MOSS tasks live here — **MOSS only appears on this node**. No row of empty image/audio sockets, so the node is about half the width of its material-handling sibling.
+*   **🚀 Skill Runner Trucy · Prompt (Ref2V/I2I)**: the **material-handling** variant — 9 reference-image slots + 3 reference-audio slots, task dropdown `auto / i2va / fl2va / l2va / ref2va / i2i` (**no MOSS**: it has no i2i). First-frame, first-last-frame, last-frame, full-reference and i2i image editing (one `i2i` shared by Qwen and H3-Image) live here.
     Both share one execution chain, one quality layer and one sampling-finetune set — the only difference is "does this run eat material". **The old node's class name and port list are untouched**, so saved workflows will not turn red; moving text-only tasks to the new node shortens a dropdown, it does not change capability.
 *   **🧩 Third-party skills work as-is**: drop any skill folder from GitHub into `skills/`, refresh the page, and it shows up in `Skill Loader` — no appendix merging, no restart. Three rules: ① the three built-in families load `references` selectively per task, while third-party skills get **every appendix auto-injected** (max 6 files, ≤24 000 chars each, ≤48 000 chars total; anything over is skipped with a log line, never truncated); ② image presets accept same-family skills (`qwen-image*` / `moss*` prefix) and fall back to the built-in only on a cross-family pick; ③ the H3 preset accepts any skill.
     **Want to try a file right now?** `Skill Loader Trucy` now carries a **"选择 .md 文件" (pick .md file) button** — the two paste-the-body text fields it replaces are hidden. It reads `.md` / `.txt` from your disk and **accepts a multi-selection**: the first file (preferring `SKILL.md`) becomes the body, the rest are appended as `===== filename =====` blocks, so "SKILL.md + references/*.md" can arrive in one go. The skill dropdown flips to *auto* afterwards and the status line reports what was loaded and how many appendices came with it; "清除" reverts to the built-in. Reading happens in the browser — nothing leaves your machine. Session-only; for permanent use drop the folder into `skills/`.
-    **Text-only works too**: all 9 image and 3 audio slots are optional, so `H3·T2VA` / `QWI·T2I` / `MOSS·Caption` run with **no reference material at all** — one rough sentence in, a finished prompt out. The `workflow/` folder ships three minimal graphs (LLM Loader → Prompt (T2V/T2I) → Text Preview & Save, no diffusion/CLIP/VAE); drag them in or open them from the *Trucy Prompt* group in the sidebar.
+    **Text-only works too**: all 9 image and 3 audio slots are optional, so `t2va` / `t2i` / `caption` run with **no reference material at all** — one rough sentence in, a finished prompt out. The `workflow/` folder ships **six minimal graphs** (LLM Loader → Prompt → Text Preview & Save, no diffusion/CLIP/VAE): `01_H3_prompt` (t2va), `02_QWI_T2I_prompt`, `03_MOSS_caption_prompt`, `04_H3Image_T2I_prompt`, `05_MOSS_T2I_prompt` (alias), `06_H3Image_i2i` with a LoadImage. Drag them in or open them from the *Trucy Prompt* group in the sidebar.
 *   **🚀 Skill Runner Trucy · Unload Model**: frees local GGUF VRAM before sampling; attach its wildcard `upstream` input to the prompt node's output.
 *   **Sampling fine-tuning** (Chat / Prompt / VLM Runner, every default = "not set, not sent"): `top_p` / `seed` are standard OpenAI request fields (local + LM Studio + remote); `top_k` / `repeat_penalty` are llama.cpp-native (local + LM Studio; strict APIs ignore them, and a 400 rejection triggers an automatic drop-and-retry); `保留思考过程` is Local-GGUF-thinking only. See section 8 for the full breakdown.
 *   **Unload after inference** (on all three executors — Chat / Prompt / VLM Runner, off by default): Local GGUF only — automatically unloads the model after inference to hand VRAM back (the next inference reloads it, slightly slower). When several executors share one LLM Loader, enable it on the last one; or keep using the dedicated Unload Model node. No effect on remote APIs / LM Studio (the model isn't local).
@@ -157,24 +191,47 @@ Both forms reuse the official helpers (`_resize` / `_encode_ref_audio` / `_empty
 
 ### 10. MOSS-Image Prompt Enhancer (third prompt family, bundled Skill)
 
-The `skills/moss-image-prompt-enhancer` folder from the official `OpenMOSS/MOSS-Image` repo ships verbatim under `skills/` and backs the **`MOSS-Image（提示词增强）`** preset on the **`Prompt (T2V/T2I)`** node (the zero-media-slot one), with two tasks:
+The `skills/moss-image-prompt-enhancer` folder from the official `OpenMOSS/MOSS-Image` repo ships verbatim under `skills/` and backs the **`MOSS-Image（提示词增强）`** preset on the **`Prompt (T2V/T2I)`** node (the zero-media-slot one), with three dropdown entries:
 
-*   **MOSS·Caption**: one rough idea → a long descriptive paragraph (subject / action / setting / camera / light / materials / palette), ready to paste into any image model, **with no field wrapper**.
-*   **MOSS·Layout**: pixel-level layout control (the "put this exactly there" ability, Ideogram-style) — a canvas whose width/height are multiples of 16, a flat `items` array and absolute-pixel boxes, for posters, multi-panel designs and precise text placement.
+*   **`t2i` (alias, the one you'll use most)**: the official skill defines only caption / layout, so `t2i` lands on `caption` — appendix loading follows caption too, keeping the layout coordinate rules out of the prompt.
+*   **`caption`**: one rough idea → a long descriptive paragraph (subject / action / setting / camera / light / materials / palette), ready to paste into any image model, **with no field wrapper**.
+*   **`layout`**: pixel-level layout control (the "put this exactly there" ability, Ideogram-style) — a canvas whose width/height are multiples of 16, a flat `items` array and absolute-pixel boxes, for posters, multi-panel designs and precise text placement.
 
-**Output contract (Layout)**: line one is `尺寸：WxH` (a generation parameter, **never part of the prompt**) → blank line → `===== PROMPT =====` → after the separator, **a single compact JSON line** whose only root fields are `summary` / `items` / `bbox_coord_space` / `bbox_format` (the last two fixed to `abs_centralized` / `yxyx`).
+> **MOSS lives only on `Prompt (T2V/T2I)`**: the official skill has no i2i, so it is filtered out of `Prompt (Ref2V/I2I)`'s preset dropdown. When MOSS ships Edit, drop the filter on `素材预设选项` in `trucy_skill_runner.py` and it returns.
+
+**Output contract (layout)**: line one is `尺寸：WxH` (a generation parameter, **never part of the prompt**) → blank line → `===== PROMPT =====` → after the separator, **a single compact JSON line** whose only root fields are `summary` / `items` / `bbox_coord_space` / `bbox_format` (the last two fixed to `abs_centralized` / `yxyx`).
 
 **The model does the coordinate math, not you**: upstream ships "write draft.json → run compile_prompt.py", but the node has no shell and no filesystem, so the rules are internalized in the Skill and `references/compile-rules.md` — `v1=floor(y1)−H//2`, `v2=floor(x1)−W//2`, `v3=ceil(y2)−H//2`, `v4=ceil(x2)−W//2`, emitted as `y1,x1,y2,x2`; **negative values mean "left of / above centre" and are correct — never clamp them to zero**.
 
 **Quality layer (zero interruption, same switch as H3/QWI)**:
 *   Missing centering — the node applies a **deterministic fix**: if every box is non-negative and inside the canvas, it is treated as "raw top-left pixels were written" and the centre is subtracted (idempotent; re-running changes nothing). Mixed state (some negatives already) or out-of-bounds boxes are reported, never guessed.
-*   Log-only issues: canvas not a multiple of 16, missing `尺寸：` line, missing `===== PROMPT =====`, unparsable JSON, illegal or missing root fields, wrong `bbox_coord_space` / `bbox_format`, out-of-bounds boxes, swapped order (xyxy), JSON leaked into Caption mode, and filler words such as 8K / masterpiece.
+*   Log-only issues: canvas not a multiple of 16, missing `尺寸：` line, missing `===== PROMPT =====`, unparsable JSON, illegal or missing root fields, wrong `bbox_coord_space` / `bbox_format`, out-of-bounds boxes, swapped order (xyxy), JSON leaked into caption mode, and filler words such as 8K / masterpiece.
 
 **How to run it**:
 *   **Text-only is enough**: all 9 image and 3 audio slots are optional — connect nothing. `workflow/03_MOSS_caption_prompt.json` is a ready minimal graph (LLM Loader → Prompt → Text Preview & Save).
-*   **Sampling**: Caption 0.6–0.8 / max_tokens ≥2048; Layout 0.4–0.6 / ≥4096 (Layout is a long JSON body — high temperature drops `items` or skews bboxes, and the quality layer will flag it).
+*   **Sampling**: caption 0.6–0.8 / max_tokens ≥2048; layout 0.4–0.6 / ≥4096 (layout is a long JSON body — high temperature drops `items` or skews bboxes, and the quality layer will flag it).
 *   **Same-family skills are swappable**: any `moss*`-prefixed skill of your own or from third parties binds to the MOSS preset; H3-style or `qwen-image*` skills are ignored with a fallback to the built-in (cross-family picks only get a log line).
-*   **MOSS is a text-to-image Skill** with no image-editing task. Connected reference images are still sent along with the material list, but the official Skill defines no edit semantics — to modify an image use `Qwen-Image-2.1 · Edit`.
+*   **MOSS is a text-to-image Skill** with no image-editing task — which is why it is absent from the material node's presets. To modify an image use `Qwen-Image-2.1 · i2i` or `H3-Image · i2i`.
+
+### 11. H3-Image Prompt Writing (fourth prompt family, bundled Skill)
+
+`skills/h3-image-prompt-writing` from the official `MiniMax-AI/MiniMax-H3-Image` repo ships under `skills/` (`SKILL.md` + `references/t2i-en.txt` + `references/edit-en.txt`) and backs the **`H3-Image（MiniMax 图像提示词）`** preset.
+
+**It is a separate spec from H3 video, and H3 video is untouched**: the `H3（MiniMax 视频提示词）` preset still runs `h3-prompt-writing` (`base-en.txt` / `ref-en.txt`, six sections, time codes, soundscape) exactly as before. H3-Image only uses `h3-image-prompt-writing` (whole-image English description + aspect ratio). The two share nothing but the `<Picture N>` tag scheme.
+
+Two tasks:
+
+*   **`i2i`** (on `Prompt (Ref2V/I2I)`, with reference images; 16 upstream, 9 slots here): define each source with `<Picture N>` in supplied order (subject / identity / property / composition / text), then the target and each source's role, then what is preserved — **one paragraph**. Same dropdown entry as Qwen's `i2i`; the preset picks the family.
+*   **`t2i`** (on `Prompt (T2V/T2I)`, no media): a whole-image English description (purpose / layout / subject / style / on-image text) plus an aspect ratio. On-image text keeps its own language and is quoted verbatim.
+
+**Output contract (same shape as QWI, easy to parse downstream)**: line one `宽高比：W:H` (the official range is 1:3 – 3:1) → blank line → `===== PROMPT =====` → the prompt only.
+
+**Quality layer (zero interruption, same switch as H3/QWI)**: missing ratio line, missing separator, ratio out of range, ratio leaking into the body, filler quality words, multi-paragraph i2i bodies, missing `<Picture N>` on multi-image edits and lost quoted user text are all log-only. On top of that, a **deterministic rewrite**: if the model answers in the skill's native shape (```text fence + `Aspect ratio: 3:4`), the node converts it to the contract above (idempotent).
+
+**How to run it**:
+*   Set `aspect_ratio` to `3:4` / `16:9` / `1:1` (empty lets the model pick from the layout); `constraints` for must-not-change items; `reference_context` for identity / relationships.
+*   **Same-family skills are swappable**: any `h3-image*` skill binds to the preset; H3-video, `qwen-image*` and `moss*` skills are ignored with a log line and the built-in is used.
+*   **auto decides for you**: images present → i2i (preloads `edit-en.txt`); none → t2i (preloads `t2i-en.txt`). Only one appendix is injected, never both.
 
 ## 🛠️ Installation
 1. `cd custom_nodes`
@@ -272,8 +329,8 @@ Local ground rules:
 |---|---|---|---|
 | H3 video prompt | 0.3–0.5 | ≥ 4096 | Structured output wants stability — low temp keeps storyboards in line |
 | QWI image prompt | 0.5–0.7 | ≥ 4096 | — |
-| MOSS Caption | 0.6–0.8 | ≥ 2048 | Long prose, needs room to develop |
-| MOSS Layout | 0.4–0.6 | ≥ 4096 | Many JSON fields; high temperature drops items/bbox — the quality layer flags bad coordinates |
+| MOSS caption (incl. `t2i` alias) | 0.6–0.8 | ≥ 2048 | Long prose, needs room to develop |
+| MOSS layout | 0.4–0.6 | ≥ 4096 | Many JSON fields; high temperature drops items/bbox — the quality layer flags bad coordinates |
 | VLM image/video description | 0.3–0.5 | 2048–4096 | Descriptions must be accurate — don't let the model improvise |
 | Chat / creative talk | 0.8–1.0 | 4096 | More divergence, more ideas — and more drift |
 
@@ -296,16 +353,16 @@ Pick by "how long is the body this time"; sizes are typical body length (Chinese
 
 | Task | Typical body size | Non-thinking | Thinking | Notes |
 |---|---|---|---|---|
-| QWI·T2I (text to image) | one paragraph, 150–300 chars | 2048 | 4096–8192 | The shortest kind — 2048 is plenty |
-| QWI·Edit (i2i reference edit) | one paragraph, 200–450 chars, per-image decoupling | 3072–4096 | 8192 | More reference images and attributes to preserve → longer body |
-| H3·T2V (text to video) | six sections, 800–1500 chars | 4096 | 8192 | A missing section almost always means truncation |
-| H3·i2v / FL2V / L2V (first/last frame) | six sections + first-frame handoff, 1000–1800 chars | 4096–6144 | 8192–12288 | Must describe how it moves from the first frame to the last |
-| H3·Ref2V (reference to video) | six sections + per-reference naming, 1500–2500 chars | 8192 | 12288 | Longest case with all 9 image + 3 audio slots filled — don't skimp |
-| MOSS·Caption | long prose, 300–600 chars | 2048–3072 | 6144 | Needs room to develop detail |
-| MOSS·Layout | compact JSON (many fields, grows fast) | 4096 | 8192 | Truncation drops `]` / `}` — the quality layer will flag it |
+| QWI·t2i (text to image) | one paragraph, 150–300 chars | 2048 | 4096–8192 | The shortest kind — 2048 is plenty |
+| QWI·i2i (image edit) | one paragraph, 200–450 chars, per-image decoupling | 3072–4096 | 8192 | More reference images and attributes to preserve → longer body |
+| H3·t2va (text to video) | six sections, 800–1500 chars | 4096 | 8192 | A missing section almost always means truncation |
+| H3·i2va / fl2va / l2va (image to video) | six sections + first-frame handoff, 1000–1800 chars | 4096–6144 | 8192–12288 | Must describe how it moves from the first frame to the last |
+| H3·ref2va (reference to video) | six sections + per-reference naming, 1500–2500 chars | 8192 | 12288 | Longest case with all 9 image + 3 audio slots filled — don't skimp |
+| MOSS·caption | long prose, 300–600 chars | 2048–3072 | 6144 | Needs room to develop detail |
+| MOSS·layout | compact JSON (many fields, grows fast) | 4096 | 8192 | Truncation drops `]` / `}` — the quality layer will flag it |
 | VLM image/video description | 200–600 chars | 2048–4096 | 6144 | Descriptions must be accurate — don't let the model improvise |
 
-> **Node defaults**: both prompt nodes (`Prompt (T2V/T2I)` and `Prompt (Ref2V/I2I)` share one parameter block) default to **8192**, range 1024–32768; `Chat Trucy` defaults to 4096; `VLM Runner Trucy` to 2048 (short descriptions only). QWI·T2I / Edit are fine at 4096 — 8192 just leaves headroom, and a higher ceiling costs nothing: the model still stops when it's done.
+> **Node defaults**: both prompt nodes (`Prompt (T2V/T2I)` and `Prompt (Ref2V/I2I)` share one parameter block) default to **8192**, range 1024–32768; `Chat Trucy` defaults to 4096; `VLM Runner Trucy` to 2048 (short descriptions only). QWI·t2i / i2i are fine at 4096 — 8192 just leaves headroom, and a higher ceiling costs nothing: the model still stops when it's done.
 
 **How to tell you set it too low**
 

@@ -1,0 +1,232 @@
+{
+  "revision": 0,
+  "last_node_id": 4,
+  "last_link_id": 3,
+  "nodes": [
+    {
+      "id": 4,
+      "type": "LoadImage",
+      "pos": [
+        60,
+        660
+      ],
+      "size": [
+        320,
+        380
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            3
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "MASK",
+          "type": "MASK",
+          "links": [],
+          "slot_index": 1
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "LoadImage"
+      },
+      "widgets_values": [
+        "example.png",
+        "image"
+      ],
+      "title": "① 参考图（换成你要改的图）"
+    },
+    {
+      "id": 1,
+      "type": "TrucyLLMLoader",
+      "pos": [
+        60,
+        140
+      ],
+      "size": [
+        380,
+        460
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "LLM",
+          "type": "TRUCY_BRAIN",
+          "links": [
+            1
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "TrucyLLMLoader"
+      },
+      "widgets_values": [
+        "gemma-4-e4b-it",
+        "本地GGUF",
+        "（不使用预设）",
+        "",
+        "lm-studio",
+        300,
+        "",
+        "Qwen3.8/Qwen3.8-27B-UD-IQ2_XXS.gguf",
+        "(无)",
+        8192,
+        -1,
+        512,
+        "关闭",
+        "medium",
+        "默认(不指定)",
+        "默认(不指定)",
+        "不开启"
+      ],
+      "title": "② LLM（按需改成 LM Studio / 远程API）"
+    },
+    {
+      "id": 2,
+      "type": "TrucyPromptH3QWI",
+      "pos": [
+        480,
+        140
+      ],
+      "size": [
+        420,
+        620
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "LLM",
+          "type": "TRUCY_BRAIN",
+          "link": 1
+        },
+        {
+          "name": "🖼️ 参考图1",
+          "type": "IMAGE",
+          "link": 3
+        }
+      ],
+      "outputs": [
+        {
+          "name": "文本",
+          "type": "STRING",
+          "links": [
+            2
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "TrucyPromptH3QWI"
+      },
+      "widgets_values": [
+        "H3-Image（MiniMax 图像提示词）",
+        "i2i",
+        "参考图里的人物保持脸型、发型和服装不变，把背景换成雨夜的霓虹街道，地面有积水倒影，整体色调偏冷，人物轮廓补一圈侧逆光。",
+        5.0,
+        "English",
+        0.7,
+        4096,
+        "",
+        "",
+        0,
+        false,
+        false,
+        0.0,
+        false,
+        "不指定",
+        "检查并记录（推荐）",
+        "Auto",
+        "",
+        "",
+        0,
+        0.0,
+        0,
+        1.0
+      ],
+      "title": "③ H3-Image Edit / i2i（预设换成 Qwen-Image-2.1 即 QWI Edit）"
+    },
+    {
+      "id": 3,
+      "type": "TrucyTxtPreviewAndSave",
+      "pos": [
+        980,
+        140
+      ],
+      "size": [
+        400,
+        320
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "text",
+          "type": "*",
+          "link": 2
+        }
+      ],
+      "outputs": [
+        {
+          "name": "文本",
+          "type": "STRING",
+          "links": [],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "TrucyTxtPreviewAndSave"
+      },
+      "widgets_values": [
+        false,
+        "C:\\output",
+        "scene_note",
+        "Pass_Prompt",
+        "UTF-8"
+      ],
+      "title": "④ 结果预览 / 落盘"
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      0,
+      2,
+      0,
+      "TRUCY_BRAIN"
+    ],
+    [
+      2,
+      2,
+      0,
+      3,
+      0,
+      "STRING"
+    ],
+    [
+      3,
+      4,
+      0,
+      2,
+      1,
+      "IMAGE"
+    ]
+  ],
+  "version": 0.4,
+  "definitions": {},
+  "extra": {}
+}
