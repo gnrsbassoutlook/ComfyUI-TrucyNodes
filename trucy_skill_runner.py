@@ -1,11 +1,10 @@
 """TrucyNodes · Skill Runner / LLM Loader / VLM Runner 节点族（合并自 ComfyUI-TrucyLLM）。
 
-六个节点，三个类目：
+五个节点，三个类目：
     LLM Loader      —— 装载三种大脑：局域网LM Studio / 远程API（OpenAI 兼容）/ 本地GGUF。
                       独立类目 TrucyNodes/LLM Loader；输出端口名仍为 LLM，
                        可同时喂给 Skill Runner 家族与 VLM Runner（上游只管装载，不管执行）。
     Skill Loader    —— 扫描 skills 目录，选择或自动匹配 Skill
-    Chat            —— LLM + Skill + 提示词 → 文本（支持参考图/音频输入）
     Prompt (H3/QWI) —— 官方提示词 Skill（H3 视频 / Qwen-Image-2.1 图像）→ 结构化提示词
     Unload Model    —— 释放本地 GGUF 占用的显存（放工作流末尾、出图前）
     VLM Runner      —— LLM + 提示词 + 图片（8 槽）或视频（1 个）→ 文本，不调用 Skill；
@@ -691,123 +690,9 @@ class TrucySkillLoader:
 
 
 # ---------------------------------------------------------------------------
-# 节点 3：Chat
-# ---------------------------------------------------------------------------
-class TrucyChat:
-    """LLM + Skill + 提示词 → 文本。可选接入多参考素材（图片1-9 / 音频1-3）。"""
-
-    @classmethod
-    def INPUT_TYPES(cls):
-        optional = {
-            "skill加载器": ("TRUCY_SKILL",),
-            "输入媒体标签逻辑": (标签逻辑选项, {
-                "default": 标签逻辑选项[0],
-                "tooltip": "参考素材标签用哪套规范（严格对应官方 Skill）："
-                           "自动识别 = 按已加载 Skill 查登记册严格匹配，只有 h3-prompt-writing / "
-                           "h3-image-prompt-writing / qwen-image-* 系 Skill 能判定，"
-                           "内联文件/第三方 Skill/未接 Skill 时按 H3 兜底并记日志；"
-                           "H3 = <Picture N>/<Audio N>（H3-Image 同此规范）；"
-                           "Qwen-Image-2.1 = <imageN>（多图必须用，单图不加标签）。",
-            }),
-            "参考图最长边": ("INT", {
-                "default": 0, "min": 0, "max": 2048, "step": 64,
-                "tooltip": "发给 LLM 前参考图的缩放边长，0 = 标准 1280。"
-                           "小上下文LLM（如 LM Studio 8192）建议 768 或 512，防止视觉 token 挤爆上下文。",
-            }),
-            "推理后自动卸载": ("BOOLEAN", {
-                "default": False,
-                "tooltip": "仅本地 GGUF 生效：本次推理完成后自动卸载模型、释放显存"
-                           "（下次推理会重新加载模型，略慢）。多个执行节点共用一个 LLM Loader 时，"
-                           "建议只挂在最后一个执行节点上；也可继续用专用的「卸载模型」节点。"
-                           "远程API / 局域网LM Studio 下本选项无效（模型不在本机）。",
-            }),
-        }
-        optional.update(_采样微调端口())
-        optional.update(图片槽输入())
-        optional.update(音频槽输入())
-        return {
-            "required": {
-                "LLM": ("TRUCY_BRAIN",),
-                "系统提示词": ("STRING", {
-                    "default": "你是一个乐于助人的助手。",
-                    "multiline": True,
-                    "tooltip": "接入 Skill加载器 时，Skill 正文会追加在这段系统提示词之后。",
-                }),
-                "提示词": ("STRING", {"default": "", "multiline": True}),
-                "temperature": ("FLOAT", {"default": 0.7, "min": 0.0, "max": 2.0, "step": 0.05}),
-                "max_tokens": ("INT", {"default": 4096, "min": 256, "max": 32768, "step": 256}),
-            },
-            "optional": optional,
-        }
-
-    RETURN_TYPES = ("STRING",)
-    RETURN_NAMES = ("文本",)
-    FUNCTION = "run"
-    CATEGORY = "TrucyNodes/Skill Runner"
-
-    def run(self, LLM, 系统提示词, 提示词, temperature, max_tokens,
-            skill加载器=None, 输入媒体标签逻辑=标签逻辑选项[0],
-            参考图最长边=0, 推理后自动卸载=False,
-            top_p=0.0, top_k=0, 重复惩罚=1.0, seed=0, 保留思考过程=False, **kwargs):
-        if 输入被静音(LLM):
-            _日志("对话节点: 上游 LLM 节点被静音（ExecutionBlocker），返回空输出——"
-                  "取消静音或改接 LLM 后重跑")
-            return ("",)
-        # 多参考素材收集（空值安全：None/零尺寸/坏槽位/被静音跳过不报错，也不发给 LLM）
-        图片条目 = 收集图片(kwargs, 最长边=参考图最长边 or None)
-        视频条目 = []  # 视频参考端口已摘除（99.99% 不用）；媒体层后端保留，加一行即复活
-        音频条目 = 收集音频(kwargs)
-        skill = _解析skill加载器(skill加载器, LLM, "\n".join(
-            p for p in (系统提示词, 提示词) if str(p or "").strip()))
-
-        system_text = (系统提示词 or "").strip()
-        if skill is not None:
-            if "inline_content" in skill:
-                system_text = "\n\n".join(p for p in (
-                    system_text,
-                    f"当前加载文件：{skill['name']}\n===== {skill['name']} =====\n{skill['inline_content']}",
-                ) if p)
-            else:
-                system_text = 构建skill系统提示词(system_text, skill)
-
-        # 标签家族：下拉手动指定优先；否则按 Skill 登记册严格匹配（猜不出就按 H3 兜底+记日志）
-        有素材 = bool(图片条目 or 音频条目)
-        图像标签模式 = 解析标签家族(输入媒体标签逻辑, skill, 有素材=有素材)
-
-        messages = []
-        if system_text:
-            messages.append({"role": "system", "content": system_text})
-        user_text = str(提示词 or "").strip()
-        if not user_text and not (图片条目 or 音频条目):
-            raise ValueError("提示词不能为空（也未接入任何参考素材）。")
-        if not user_text:
-            user_text = "请分析提供的输入。"
-        if 图片条目 or 音频条目:
-            user_text += "\n\n" + 构建素材清单(图片条目, 视频条目, 音频条目, 图像标签模式)
-        messages.append({"role": "user", "content": user_text})
-
-        媒体部分 = 构建媒体部分(图片条目, 视频条目, 音频条目, 图像标签模式)
-        _日志(f"对话 → {LLM.describe()} | skill={'有' if skill else '无'} | "
-              f"输入媒体标签={'QWI(<imageN>)' if 图像标签模式 else 'H3(<Picture N>)'} | "
-              f"images={len(图片条目)} audios={len(音频条目)}")
-        content, usage = LLM.chat(
-            messages, temperature=temperature, max_tokens=max_tokens, 媒体部分=媒体部分,
-            top_p=top_p, top_k=top_k, repeat_penalty=重复惩罚, seed=seed,
-        )
-        _日志(f"对话 ← {len(content)} chars | tokens={usage.get('total_tokens', '?')}")
-        result = _清洗输出(content, 保留思考过程=保留思考过程)
-        # 基础质量检查：只记日志，不打断（毫秒级纯 Python）
-        问题 = 检查通用(result)
-        if 问题:
-            _日志(f"质量模块: {汇总(问题)}")
-        _推理后自动卸载(LLM, 推理后自动卸载)
-        return (result,)
-
-
-# ---------------------------------------------------------------------------
-# 节点 3.5：VLM Runner（图片 / 视频推理）
+# 节点 3：VLM Runner（图片 / 视频推理）
 #   —— 对标 comfyUI-llama-TE 的 QwenTE图像推理并扩展视频：LLM + 系统/用户提示词
-#      + 图片（8 槽）或视频（1 个）→ 文本，不经过 Skill Loader（区别于 Chat/Prompt 的
+#      + 图片（8 槽）或视频（1 个）→ 文本，不经过 Skill Loader（区别于 Prompt 的
 #      skill 通道）。图片/视频按「输入模式」互斥，不会同时发给大脑。
 #      视频双通道：本地 GGUF 大脑发原生视频文件（Qwen-VL 经 mtmd+ffmpeg 直接读视频，
 #      带时间戳）；远程大脑 / PATH 缺 ffmpeg / 原生发送失败 → 自动退化为等距抽帧。
@@ -1737,7 +1622,6 @@ class TrucyPromptPure(TrucyPromptH3QWI):
 NODE_CLASS_MAPPINGS = {
     "TrucyLLMLoader": TrucyLLMLoader,
     "TrucySkillLoader": TrucySkillLoader,
-    "TrucyChat": TrucyChat,
     "TrucyPromptH3QWI": TrucyPromptH3QWI,
     "TrucyPromptPure": TrucyPromptPure,
     "TrucyUnloadModel": TrucyUnloadModel,
@@ -1747,7 +1631,6 @@ NODE_CLASS_MAPPINGS = {
 NODE_DISPLAY_NAME_MAPPINGS = {
     "TrucyLLMLoader": "🚀 LLM Loader Trucy",
     "TrucySkillLoader": "🚀 Skill Loader Trucy",
-    "TrucyChat": "🚀 Skill Runner Trucy · Chat",
     "TrucyPromptH3QWI": "🚀 Skill Runner Trucy · Prompt (Ref2V/I2I)",
     "TrucyPromptPure": "🚀 Skill Runner Trucy · Prompt (T2V/T2I)",
     "TrucyUnloadModel": "🚀 Skill Runner Trucy · Unload Model",

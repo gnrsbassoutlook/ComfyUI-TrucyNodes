@@ -61,16 +61,16 @@ TrucyNodes 是一套为 AI 影视工作流量身定制的专业节点包。它�
 ⚙️ **老工作流零影响**——预设与任务都是新增枚举值，原有 `H3（…）`/`Qwen-Image-2.1（…）` 选项原封不动；跨家族任务选错会自动纠正为 Auto 并记日志。
 
 ### [2026-10-17] 执行节点大清整：VLM 通用标签 + 采样微调 + llama.cpp 提速控件
-🏷️ **VLM Runner 标签改通用口径**——接入的图片在节点内部按 **图片1…图片8** 指代、视频按 **视频1** 指代，提示词要求模型分别描述每张图片。该节点的 H3/QWI 标签下拉已删除（它压根不进 Skill 家族工作流）；Chat / Prompt 的 Skill 家族标签逻辑保留不动。
+🏷️ **VLM Runner 标签改通用口径**——接入的图片在节点内部按 **图片1…图片8** 指代、视频按 **视频1** 指代，提示词要求模型分别描述每张图片。该节点的 H3/QWI 标签下拉已删除（它压根不进 Skill 家族工作流）；Prompt 的 Skill 家族标签逻辑保留不动。
 🛡️ **媒体输入空值不崩全覆盖**——8 个图槽 + 1 个视频口，空置 / 上游被静音 / 零尺寸 / 坏路径 / 认不出的对象一律跳过记日志（视频模式下无可用的东西时报设计内的清晰错误），绝不抛原始异常、绝不发空提示词。
-🎚️ **三个执行节点新增采样微调**（Chat / Prompt / VLM Runner）：`top_p` / `top_k` / `重复惩罚` / `seed` / `保留思考过程`——每项默认「不指定、不发」，老工作零行为变化。`top_p`/`seed` 是 OpenAI 标准请求字段（本地 + LM Studio + 远程都生效）；`top_k`/`重复惩罚` 是 llama.cpp 专有字段（本地 + LM Studio 生效，严格 API 没有，被拒自动去掉重试）。
+🎚️ **两个执行节点新增采样微调**（Prompt / VLM Runner）：`top_p` / `top_k` / `重复惩罚` / `seed` / `保留思考过程`——每项默认「不指定、不发」，老工作零行为变化。`top_p`/`seed` 是 OpenAI 标准请求字段（本地 + LM Studio + 远程都生效）；`top_k`/`重复惩罚` 是 llama.cpp 专有字段（本地 + LM Studio 生效，严格 API 没有，被拒自动去掉重试）。
 ⚡ **LLM Loader 新增 llama.cpp 提速控件**（参考社区最快的 llama-TE，仅本地 GGUF 生效）：KV 缓存 K/V 量化（`q8_0` 等，默认「不指定」= 原生 f16 不动）+ Flash Attention 三态开关（默认「不开启」= 不碰 llama.cpp 默认）。
-🧹 Chat / Prompt 的旧版通用「图片」端口已删除（9 个编号图槽全覆盖，老工作流里连它的线需改一次）。
+🧹 Prompt 的旧版通用「图片」端口已删除（9 个编号图槽全覆盖，老工作流里连它的线需改一次）。
 
 ### [2026-10-16] 「大脑与参考」更新：LLM Loader + Skill Runner + VLM Runner + MiniMax H3 ref2v
 🧠 **LLM Loader Trucy**（自 ComfyUI-TrucyLLM 合并）：大脑装载器——一个节点三种大脑（局域网LM Studio / 远程API / 本地GGUF）。它只装载大脑、本身不执行任何 Skill；**LLM** 输出端口同时喂给 **Skill Runner Trucy** 家族与 **VLM Runner Trucy** 节点。
-🛠️ **Skill Runner Trucy**：真正的 skill 执行器家族——Skill Loader → Chat / Prompt (H3·QWI) → 卸载模型，附带 API预设地址簿与零打断质量层。
-👁️ **VLM Runner Trucy**：无 skill 机制的图文推理——**最多 8 张图片或 1 个视频，图文互斥**。本地 GGUF 大脑直接收**视频文件本体**（Qwen-VL 经 llama.cpp mtmd + ffmpeg 原生读视频，带时间戳）；远程大脑 / 缺 ffmpeg / 原生发送失败时**自动退化为等距抽帧**。设计上**没有文本模式**——纯文本对话是 Chat 节点的活。
+🛠️ **Skill Runner Trucy**：真正的 skill 执行器家族——Skill Loader → Prompt (H3·QWI) → 卸载模型，附带 API预设地址簿与零打断质量层。
+👁️ **VLM Runner Trucy**：无 skill 机制的图文推理——**最多 8 张图片或 1 个视频，图文互斥**。本地 GGUF 大脑直接收**视频文件本体**（Qwen-VL 经 llama.cpp mtmd + ffmpeg 原生读视频，带时间戳）；远程大脑 / 缺 ffmpeg / 原生发送失败时**自动退化为等距抽帧**。设计上**没有文本模式**——它只做图文推理，纯文本需求请另接文本节点。
 🎬 **ref2v Trucy**：MiniMax H3 Ref2VA 参考编码双形态——缓存层双节点（参考编码刻意不接提示词，只改提示词时蹭 ComfyUI 内置缓存跳过 VAE 重编码）+ 合并版单节点（提示词必失效，改节点内 LRU 自管缓存）。
 🧹 清理：移除早已废弃的 Klein 编码节点与两个过时的 H3 预处理/提示词节点；README 按实际在册节点全量重写。
 
@@ -91,7 +91,7 @@ TrucyNodes 是一套为 AI 影视工作流量身定制的专业节点包。它�
 
 ## 🚀 核心模块详述
 
-**共 53 个节点。** ComfyUI 菜单分类：`TrucyNodes/Logic`、`/Image`、`/Toolkit`、`/Text`、`/Excel`、`/Audio`、`/Video`、`/LLM Loader`、`/Skill Runner`、`/VLM Runner`、`/ref2v`，外加 `sampling/custom_sampling/samplers`（下面的 DMAD 采样器）。
+**共 52 个节点。** ComfyUI 菜单分类：`TrucyNodes/Logic`、`/Image`、`/Toolkit`、`/Text`、`/Excel`、`/Audio`、`/Video`、`/LLM Loader`、`/Skill Runner`、`/VLM Runner`、`/ref2v`，外加 `sampling/custom_sampling/samplers`（下面的 DMAD 采样器）。
 
 ### 1. 逻辑与流程控制 (Logic 系列)
 *   **Trucy For Loop (Start / End, 9路 / 2路)**: 逻辑核心。
@@ -149,10 +149,9 @@ TrucyNodes 是一套为 AI 影视工作流量身定制的专业节点包。它�
 **API预设地址簿**：LLM 节点带「API预设」下拉 + 「＋ 保存为API预设」按钮，存于插件目录 `api_presets.json`（**本地明文含 Key，切勿外发整个插件目录**）。
 
 ### 7. Skill Runner Trucy（skill 执行器）
-真正的 skill 执行器家族：**LLM Loader → Skill Loader → Chat / Prompt → 卸载模型**。
+真正的 skill 执行器家族：**LLM Loader → Skill Loader → Prompt → 卸载模型**。
 
 *   **🚀 Skill Loader Trucy**：扫描内置 `skills/`（及 `comfyUI-llama-TE/skills`，存在时自动兼容）；可固定选一个，也可交给大脑自动匹配。
-*   **🚀 Skill Runner Trucy · Chat**：大脑 + Skill + 提示词 → 文本，带 **12 个参考素材槽位**（🖼️ 图1-9 / 🎵 音1-3）。空槽位跳过并记日志，绝不卡流水线。（旧版通用「图片」端口已删除——9 个编号图槽全覆盖，老工作流里连它的线需改一次。）
 *   **🚀 Skill Runner Trucy · Prompt (T2V/T2I)**：**零媒体槽**的纯文本提示词节点——只有一个 LLM 口、一句话创意，任务下拉 `auto / t2va / t2i / caption / layout`。文生视频、文生图（Qwen / H3-Image / MOSS）、MOSS 的 caption 与 layout 都在这儿，**MOSS 预设只在这个节点出现**。节点里没有 9 图 3 音那些空槽位，宽度只有带素材版的一半。
 *   **🚀 Skill Runner Trucy · Prompt (Ref2V/I2I)**：**带素材**的提示词节点——9 个参考图 + 3 个参考音频槽位，任务下拉 `auto / i2va / fl2va / l2va / ref2va / i2i`（**没有 MOSS**：MOSS 只有文生图，没有 i2i）。首帧、首尾帧、尾帧、全参考、i2i 图片编辑（Qwen 与 H3-Image 共用 `i2i`）都在这儿。
     两个节点共用同一套执行链、同一套质量层、同一套采样微调控件，差别只是「这次要不要吃素材」。**老节点类名与端口一个没动**，所以历史工作流不会红框；把纯文本任务从老节点挪到新节点，只是下拉变短，不是能力变化。
@@ -160,8 +159,8 @@ TrucyNodes 是一套为 AI 影视工作流量身定制的专业节点包。它�
     **想试一份现成的？** `Skill Loader Trucy` 节点上有个 **「选择 .md 文件」按钮**（原来那两个塞正文的输入框已藏起来）——点一下就能从本地磁盘挑文件，`.md` / `.txt` 都认，**支持多选**：第一个（优先 `SKILL.md`）当正文，其余按 `===== 文件名 =====` 分块追加在后面，所以"SKILL.md + references/*.md"可以一次选进来。选完自动把下拉切到「自动选择」，状态行会写清加载了哪份、带几份附录；「清除」按钮退回内置 Skill。这条路只在本次会话生效，长期用还是放进 `skills/`。
     **纯文本同样能用**：9 个参考图 + 3 个参考音频槽位全部为 optional，`t2va` / `t2i` / `caption` 三类任务**不接任何素材**即可运行——一句话创意直接换成成品提示词。`workflow/` 目录备了 **6 份最小示例**（只有「LLM Loader → Prompt → 文本预览&保存」，不含 diffusion/CLIP/VAE）：`01_H3_prompt`（t2va）、`02_QWI_T2I_prompt`、`03_MOSS_caption_prompt`、`04_H3Image_T2I_prompt`、`05_MOSS_T2I_prompt`（别名）、`06_H3Image_i2i`（带一张 LoadImage）。拖进 ComfyUI 或从侧边栏 *Trucy Prompt* 分组打开即可。
 *   **🚀 Skill Runner Trucy · Unload Model**：采样前释放本地 GGUF 显存；把「上游」通配输入接到提示词节点输出即可固定执行顺序。
-*   **采样微调**（Chat / Prompt / VLM Runner 三个执行节点都有，每项默认 = 「不指定、不发」，老工作流零行为变化）：`top_p` / `seed` 是 OpenAI 标准请求字段（本地 GGUF / LM Studio / 远程API 都按请求生效）；`top_k` / `重复惩罚` 是 llama.cpp 专有字段（本地 GGUF 与 LM Studio 生效，严格 OpenAI 兼容 API 没有这俩字段——被 400 拒绝时自动去掉重试，不打断流水线）；`保留思考过程` 仅本地 GGUF 思考型模型生效。详见第 8 节。
-*   **推理后自动卸载**（Chat / Prompt / VLM Runner 三个执行节点都有，默认关）：仅本地 GGUF 生效，本次推理完成后自动卸载模型释放显存（下次推理重新加载，略慢）。多个执行节点共用一个 LLM Loader 时建议只挂在最后一个上；也可以继续用专用的「卸载模型」节点。远程API / 局域网LM Studio 下无效（模型不在本机）。
+*   **采样微调**（Prompt / VLM Runner 两个执行节点都有，每项默认 = 「不指定、不发」，老工作流零行为变化）：`top_p` / `seed` 是 OpenAI 标准请求字段（本地 GGUF / LM Studio / 远程API 都按请求生效）；`top_k` / `重复惩罚` 是 llama.cpp 专有字段（本地 GGUF 与 LM Studio 生效，严格 OpenAI 兼容 API 没有这俩字段——被 400 拒绝时自动去掉重试，不打断流水线）；`保留思考过程` 仅本地 GGUF 思考型模型生效。详见第 8 节。
+*   **推理后自动卸载**（Prompt / VLM Runner 两个执行节点都有，默认关）：仅本地 GGUF 生效，本次推理完成后自动卸载模型释放显存（下次推理重新加载，略慢）。多个执行节点共用一个 LLM Loader 时建议只挂在最后一个上；也可以继续用专用的「卸载模型」节点。远程API / 局域网LM Studio 下无效（模型不在本机）。
 
 ### 8. VLM Runner Trucy（图像 / 视频推理）
 纯**系统提示词 + 用户提示词 + 图片或视频 → 文本**——**不经过 Skill Loader**（与 Skill Runner 家族的唯一区别即此）。形态对标 `comfyUI-llama-TE` 的 `QwenTE图像推理`，并扩展了视频输入。
@@ -171,8 +170,8 @@ TrucyNodes 是一套为 AI 影视工作流量身定制的专业节点包。它�
     *   **视频模式**：🎬 一个视频（接 LoadVideo 输出），内部标签 **视频1**。本地 GGUF 大脑直接收**视频文件本体**——llama.cpp 的 mtmd 通过 ffmpeg 子进程解码（需 PATH 里有 `ffmpeg` + `ffprobe`，常见 ComfyUI 整合包都自带），Qwen-VL 以约 4 fps 原生读视频并带时间戳。远程大脑、缺 ffmpeg 或原生发送失败时**自动退化为等距抽帧**（「视频抽帧数」，默认 8）按图片发送——每帧保留时间戳，时间维度的分析在退化通道下依然成立
     *   两边都接了？由模式下拉决定发给大脑的内容，另一边忽略并记一行日志
 *   **所有媒体输入都有空值不崩保护**：8 个图槽 + 1 个视频口，空置 / 上游被静音 / 零尺寸 / 坏路径 / 认不出的对象一律跳过并记日志（视频模式下无可用的东西时报设计内的清晰错误），绝不把原始异常抛上流水线，更绝不发空提示词
-*   **设计上没有文本模式**——纯文本对话请用 Skill Runner 的 Chat 节点。某模式下什么都没接时报错说清楚，绝不发空提示词。
-*   **采样微调**（三个执行节点同款，每项默认 = 「不指定、不发」，老工作流零行为变化）：
+*   **设计上没有文本模式**——本节点只做图文推理，纯文本需求请另接文本类节点。某模式下什么都没接时报错说清楚，绝不发空提示词。
+*   **采样微调**（两个执行节点同款，每项默认 = 「不指定、不发」，老工作流零行为变化）：
     *   `top_p` / `seed`——**OpenAI 标准请求字段**：本地 GGUF、LM Studio、远程API 都按请求生效
     *   `top_k` / `重复惩罚`——**llama.cpp 专有字段**：本地 GGUF 与 LM Studio 生效；严格 OpenAI 兼容 API 没有这俩字段（设了多被忽略；被 400 拒绝时节点自动去掉再重试一次，流水线不中断）
     *   `保留思考过程`——仅本地 GGUF 思考型模型：输出里保留 `<think>` 思考块（默认剥掉只留正式回答）。远程推理模型的思考由 API 单独返回，本开关无效
@@ -293,7 +292,7 @@ Python 版本 `pip install` 即可。也支持源码编译（见 `requirements.t
 - `n_gpu_layers=-1`（全上 GPU）；爆显存按这个顺序救：调小它 → 降 `n_ctx` → 把「参考图最长边」降到 768/512
 - `n_batch` 512 是速度/显存平衡点，爆显存可降到 256
 - **提速控件（学 llama-TE，仅本地 GGUF）**：「KV缓存K/V类型 = q8_0」省显存，大模型+长上下文常常还更快（质量代价很小；默认「不指定」保持 llama.cpp 原生 f16，零行为变化）；「Flash Attention」三态：不开启 = 不碰 llama.cpp 默认，开启/关闭 = 显式覆盖。两者都是加载期参数，改动会触发一次模型重载
-- 推理完就让出显存：执行节点（Chat / Prompt / VLM Runner）开「**推理后自动卸载**」（默认关，仅本地 GGUF 生效；下次推理会重新加载模型，略慢），或继续用专用的「卸载模型」节点
+- 推理完就让出显存：执行节点（Prompt / VLM Runner）开「**推理后自动卸载**」（默认关，仅本地 GGUF 生效；下次推理会重新加载模型，略慢），或继续用专用的「卸载模型」节点
 
 ### 局域网 LM Studio
 
@@ -313,7 +312,7 @@ Python 版本 `pip install` 即可。也支持源码编译（见 `requirements.t
 | gemini-\*-flash-lite（中转） | 0.7 | 4096 | 轻量快；看图可用，细节偶有误判 |
 | 中转站其他模型 | 0.7 | 4096 | 以站点文档为准；用「API预设」下拉一键切换 |
 
-### 按任务选采样（三个执行节点通用）
+### 按任务选采样（两个执行节点通用）
 
 | 任务 | temperature | max_tokens | 说明 |
 |---|---|---|---|
@@ -322,7 +321,7 @@ Python 版本 `pip install` 即可。也支持源码编译（见 `requirements.t
 | MOSS caption（含 t2i 别名） | 0.6~0.8 | ≥ 2048 | 长散文，需要展开细节 |
 | MOSS layout | 0.4~0.6 | ≥ 4096 | JSON 字段多，高温易漏 items/bbox；坐标错了下面质量层会报 |
 | VLM 图片/视频描述 | 0.3~0.5 | 2048~4096 | 描述要准，别让模型发挥 |
-| Chat 创意对话 | 0.8~1.0 | 4096 | 越发散越有灵感，也越容易跑题 |
+| 创意发散（提示词措辞） | 0.8~1.0 | 4096 | 越发散越有灵感，也越容易跑题 |
 
 ### max_tokens 该填多大（先判「是不是思考模型」）
 
@@ -352,7 +351,7 @@ Python 版本 `pip install` 即可。也支持源码编译（见 `requirements.t
 | MOSS·layout | 紧凑 JSON（字段多，易膨胀） | 4096 | 8192 | 被截断会缺 `]` / `}`，质量层会报 |
 | VLM 图片/视频描述 | 200~600 字 | 2048~4096 | 6144 | 描述要准，别让模型发挥 |
 
-> **节点默认值**：两个提示词节点（`Prompt (T2V/T2I)` 与 `Prompt (Ref2V/I2I)` 共用同一段参数定义）默认都是 **8192**，可调范围 1024~32768；`Chat Trucy` 默认 4096；`VLM Runner Trucy` 默认 2048（只写短描述，够用）。QWI·t2i / i2i 填 4096 也够，8192 只是留余量——上限不是硬性消耗，模型该停就停，不会多花钱。
+> **节点默认值**：两个提示词节点（`Prompt (T2V/T2I)` 与 `Prompt (Ref2V/I2I)` 共用同一段参数定义）默认都是 **8192**，可调范围 1024~32768；`VLM Runner Trucy` 默认 2048（只写短描述，够用）。QWI·t2i / i2i 填 4096 也够，8192 只是留余量——上限不是硬性消耗，模型该停就停，不会多花钱。
 
 **怎么判断填少了**
 

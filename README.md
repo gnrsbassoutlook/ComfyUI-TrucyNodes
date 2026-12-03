@@ -61,16 +61,16 @@ ComfyUI-TrucyNodes is a professional toolkit designed for AI cinematography work
 ⚙️ **Zero impact on existing workflows** — presets and tasks are additive enum values; the previous `H3（…）` / `Qwen-Image-2.1（…）` options are untouched, and a cross-family task selection self-corrects to Auto with a log line.
 
 ### [2026-10-17] Executor Cleanup: Generic VLM Labels + Sampling Fine-Tuning + llama.cpp Speed Knobs
-🏷️ **VLM Runner labels are now generic** — connected images are tagged **图片1 … 图片8** and the video **视频1** inside the node, and the prompt asks for per-image descriptions. The H3/QWI tag dropdown is gone from this node (it never belonged to a skill workflow); Chat/Prompt keep their skill-family tag logic.
+🏷️ **VLM Runner labels are now generic** — connected images are tagged **图片1 … 图片8** and the video **视频1** inside the node, and the prompt asks for per-image descriptions. The H3/QWI tag dropdown is gone from this node (it never belonged to a skill workflow); Prompt keeps its skill-family tag logic.
 🛡️ **Null-safety on every media input** — all 8 image slots and the video port skip empty / muted / broken inputs with a log line (video mode with nothing usable gives a clear designed error, never a raw traceback).
-🎚️ **Sampling fine-tuning on all three executors** (Chat / Prompt / VLM Runner): `top_p` / `top_k` / `repeat_penalty` / `seed` / `保留思考过程` — every default is "not set, not sent", so old workflows behave exactly as before. `top_p`/`seed` are standard OpenAI request fields (local + LM Studio + remote); `top_k`/`repeat_penalty` are llama.cpp-native (local + LM Studio; a strict API rejecting them triggers an automatic drop-and-retry).
+🎚️ **Sampling fine-tuning on both executors** (Prompt / VLM Runner): `top_p` / `top_k` / `repeat_penalty` / `seed` / `保留思考过程` — every default is "not set, not sent", so old workflows behave exactly as before. `top_p`/`seed` are standard OpenAI request fields (local + LM Studio + remote); `top_k`/`repeat_penalty` are llama.cpp-native (local + LM Studio; a strict API rejecting them triggers an automatic drop-and-retry).
 ⚡ **llama.cpp speed knobs on the loader** (modeled after llama-TE, Local GGUF only): KV cache K/V quantization (`q8_0` etc., default = untouched f16) and a three-state Flash Attention switch (default = don't touch llama.cpp's behavior).
-🧹 The legacy generic `图片` port on Chat / Prompt is removed — the 9 numbered image slots cover it (old workflows wired to it need a one-time re-wire).
+🧹 The legacy generic `图片` port on Prompt is removed — the 9 numbered image slots cover it (old workflows wired to it need a one-time re-wire).
 
 ### [2026-10-16] The "Brain & Reference" Update: LLM Loader + Skill Runner + VLM Runner + MiniMax H3 ref2v
 🧠 **LLM Loader Trucy** (merged from ComfyUI-TrucyLLM): the brain loader — one node, three brain types (LAN LM Studio / remote API / local GGUF). It only loads a brain and never runs a skill; its **LLM** output port feeds both the **Skill Runner Trucy** family and the **VLM Runner Trucy** node.
-🛠️ **Skill Runner Trucy**: the real skill executors — Skill Loader → Chat / Prompt (H3·QWI) → Unload Model, plus the API preset address book and the zero-interruption quality layer.
-👁️ **VLM Runner Trucy**: image + video reasoning with no skill machinery — **8 image slots or 1 video, mutually exclusive**. Local GGUF brains receive the **video file itself** (Qwen-VL reads video natively via llama.cpp mtmd + ffmpeg, with timestamps); remote brains / missing ffmpeg / failed native send automatically degrade to evenly-sampled frames. No text mode by design — that's the Chat node's job.
+🛠️ **Skill Runner Trucy**: the real skill executors — Skill Loader → Prompt (H3·QWI) → Unload Model, plus the API preset address book and the zero-interruption quality layer.
+👁️ **VLM Runner Trucy**: image + video reasoning with no skill machinery — **8 image slots or 1 video, mutually exclusive**. Local GGUF brains receive the **video file itself** (Qwen-VL reads video natively via llama.cpp mtmd + ffmpeg, with timestamps); remote brains / missing ffmpeg / failed native send automatically degrade to evenly-sampled frames. No text mode by design — it does image/video reasoning only; use a text node for pure text.
 🎬 **ref2v Trucy**: MiniMax H3 Ref2VA reference encoding in two interchangeable forms — the cache-layer dual nodes (no prompt input on the reference encoder, so ComfyUI's built-in cache skips VAE re-encoding when only the prompt changes) and a merged single-frame node with internal LRU caching.
 🧹 Cleanup: removed the long-dead legacy Klein encode nodes and the two obsolete H3 prep/prompt nodes; every remaining node is listed in this README.
 
@@ -92,7 +92,7 @@ Smart Blockers: Features built-in disable_out boolean toggles powered by ComfyUI
 
 ## 🚀 Core Modules
 
-**53 nodes in total.** Categories in the ComfyUI menu: `TrucyNodes/Logic`, `/Image`, `/Toolkit`, `/Text`, `/Excel`, `/Audio`, `/Video`, `/LLM Loader`, `/Skill Runner`, `/VLM Runner`, `/ref2v`, plus `sampling/custom_sampling/samplers` (the DMAD sampler below).
+**52 nodes in total.** Categories in the ComfyUI menu: `TrucyNodes/Logic`, `/Image`, `/Toolkit`, `/Text`, `/Excel`, `/Audio`, `/Video`, `/LLM Loader`, `/Skill Runner`, `/VLM Runner`, `/ref2v`, plus `sampling/custom_sampling/samplers` (the DMAD sampler below).
 
 ### 1. Logic & Flow Control
 *   **Trucy For Loop (Start / End, 9ch / 2ch)**: High-performance recursive loop system.
@@ -150,10 +150,9 @@ Loads one of three brain types and outputs it on the **LLM** port. It runs no sk
 **API preset address book**: the loader node carries an `API Preset` dropdown + `+ Save as API Preset` button (saved to `api_presets.json` in the plugin folder — it contains keys in plaintext, do not share the folder).
 
 ### 7. Skill Runner Trucy (skill executors)
-The real skill-executor family: **LLM Loader → Skill Loader → Chat / Prompt → Unload Model**.
+The real skill-executor family: **LLM Loader → Skill Loader → Prompt → Unload Model**.
 
 *   **🚀 Skill Loader Trucy**: scans the bundled `skills/` (plus `comfyUI-llama-TE/skills` when present); fix one skill or let the brain auto-pick.
-*   **🚀 Skill Runner Trucy · Chat**: brain + skill + prompt → text, with **12 reference slots** (🖼️ images 1-9 / 🎵 audio 1-3). Empty slots are skipped and logged, never crash the pipeline. (The old generic `图片` port is gone — the 9 image slots cover it with exact numbering.)
 *   **🚀 Skill Runner Trucy · Prompt (T2V/T2I)**: the **zero-media-slot** variant — one LLM port, one rough sentence, task dropdown `auto / t2va / t2i / caption / layout`. Text-to-video, text-to-image (Qwen / H3-Image / MOSS) and both MOSS tasks live here — **MOSS only appears on this node**. No row of empty image/audio sockets, so the node is about half the width of its material-handling sibling.
 *   **🚀 Skill Runner Trucy · Prompt (Ref2V/I2I)**: the **material-handling** variant — 9 reference-image slots + 3 reference-audio slots, task dropdown `auto / i2va / fl2va / l2va / ref2va / i2i` (**no MOSS**: it has no i2i). First-frame, first-last-frame, last-frame, full-reference and i2i image editing (one `i2i` shared by Qwen and H3-Image) live here.
     Both share one execution chain, one quality layer and one sampling-finetune set — the only difference is "does this run eat material". **The old node's class name and port list are untouched**, so saved workflows will not turn red; moving text-only tasks to the new node shortens a dropdown, it does not change capability.
@@ -161,8 +160,8 @@ The real skill-executor family: **LLM Loader → Skill Loader → Chat / Prompt 
     **Want to try a file right now?** `Skill Loader Trucy` now carries a **"选择 .md 文件" (pick .md file) button** — the two paste-the-body text fields it replaces are hidden. It reads `.md` / `.txt` from your disk and **accepts a multi-selection**: the first file (preferring `SKILL.md`) becomes the body, the rest are appended as `===== filename =====` blocks, so "SKILL.md + references/*.md" can arrive in one go. The skill dropdown flips to *auto* afterwards and the status line reports what was loaded and how many appendices came with it; "清除" reverts to the built-in. Reading happens in the browser — nothing leaves your machine. Session-only; for permanent use drop the folder into `skills/`.
     **Text-only works too**: all 9 image and 3 audio slots are optional, so `t2va` / `t2i` / `caption` run with **no reference material at all** — one rough sentence in, a finished prompt out. The `workflow/` folder ships **six minimal graphs** (LLM Loader → Prompt → Text Preview & Save, no diffusion/CLIP/VAE): `01_H3_prompt` (t2va), `02_QWI_T2I_prompt`, `03_MOSS_caption_prompt`, `04_H3Image_T2I_prompt`, `05_MOSS_T2I_prompt` (alias), `06_H3Image_i2i` with a LoadImage. Drag them in or open them from the *Trucy Prompt* group in the sidebar.
 *   **🚀 Skill Runner Trucy · Unload Model**: frees local GGUF VRAM before sampling; attach its wildcard `upstream` input to the prompt node's output.
-*   **Sampling fine-tuning** (Chat / Prompt / VLM Runner, every default = "not set, not sent"): `top_p` / `seed` are standard OpenAI request fields (local + LM Studio + remote); `top_k` / `repeat_penalty` are llama.cpp-native (local + LM Studio; strict APIs ignore them, and a 400 rejection triggers an automatic drop-and-retry); `保留思考过程` is Local-GGUF-thinking only. See section 8 for the full breakdown.
-*   **Unload after inference** (on all three executors — Chat / Prompt / VLM Runner, off by default): Local GGUF only — automatically unloads the model after inference to hand VRAM back (the next inference reloads it, slightly slower). When several executors share one LLM Loader, enable it on the last one; or keep using the dedicated Unload Model node. No effect on remote APIs / LM Studio (the model isn't local).
+*   **Sampling fine-tuning** (Prompt / VLM Runner, every default = "not set, not sent"): `top_p` / `seed` are standard OpenAI request fields (local + LM Studio + remote); `top_k` / `repeat_penalty` are llama.cpp-native (local + LM Studio; strict APIs ignore them, and a 400 rejection triggers an automatic drop-and-retry); `保留思考过程` is Local-GGUF-thinking only. See section 8 for the full breakdown.
+*   **Unload after inference** (on both executors — Prompt / VLM Runner, off by default): Local GGUF only — automatically unloads the model after inference to hand VRAM back (the next inference reloads it, slightly slower). When several executors share one LLM Loader, enable it on the last one; or keep using the dedicated Unload Model node. No effect on remote APIs / LM Studio (the model isn't local).
 
 ### 8. VLM Runner Trucy (image / video reasoning)
 Pure **system prompt + user prompt + images or video → text** — **no Skill Loader involved** (that's the only difference from the Skill Runner family). Modeled after `comfyUI-llama-TE`'s `QwenTE图像推理` and extended with video input.
@@ -172,8 +171,8 @@ Pure **system prompt + user prompt + images or video → text** — **no Skill L
     *   **Video mode**: 🎬 one video (LoadVideo output), tagged **视频1**. Local GGUF brains receive the **video file itself** — llama.cpp's mtmd decodes it via ffmpeg subprocesses (needs `ffmpeg` + `ffprobe` on PATH; ComfyUI packs usually ship them) and Qwen-VL reads it natively at ~4 fps with timestamps. Remote brains, missing ffmpeg, or a failed native send **automatically degrade to evenly-sampled frames** (`视频抽帧数`, default 8) sent as images — each frame keeps its timestamp, so temporal analysis survives the fallback
     *   Wiring both sides at once? The mode dropdown decides what goes to the brain; the other side is ignored with a log line
 *   **Null-safe on every media input**: an empty / muted / broken image slot or video port is skipped with a log line (or, in video mode with nothing usable, a clear designed error) — never a raw traceback, never an empty prompt sent to the brain
-*   **No text mode by design** — pure-text chat is the Skill Runner's Chat node. A mode with nothing connected fails with a clear message instead of sending an empty prompt.
-*   **Sampling fine-tuning** (all three executors share these controls; every default = "not set, not sent" — old workflows keep their exact behavior):
+*   **No text mode by design** — this node only does image/video reasoning; reach for a text node for pure text. A mode with nothing connected fails with a clear message instead of sending an empty prompt.
+*   **Sampling fine-tuning** (both executors share these controls; every default = "not set, not sent" — old workflows keep their exact behavior):
     *   `top_p` / `seed` are **standard OpenAI request fields** — they work per-request on Local GGUF, LM Studio, and remote APIs alike
     *   `top_k` / `repeat_penalty` are **llama.cpp-native fields** — they work on Local GGUF and LM Studio; strict OpenAI-compatible APIs have no such fields (they're usually ignored, and if an endpoint rejects them with HTTP 400 the node drops them and retries once, so the pipeline never breaks)
     *   `保留思考过程` (keep thinking): Local GGUF thinking models only — keeps the inline `<think>…</think>` block instead of stripping it (remote reasoning models return thinking separately on the API side, so this switch does nothing for them)
@@ -333,7 +332,7 @@ Local ground rules:
 | MOSS caption (incl. `t2i` alias) | 0.6–0.8 | ≥ 2048 | Long prose, needs room to develop |
 | MOSS layout | 0.4–0.6 | ≥ 4096 | Many JSON fields; high temperature drops items/bbox — the quality layer flags bad coordinates |
 | VLM image/video description | 0.3–0.5 | 2048–4096 | Descriptions must be accurate — don't let the model improvise |
-| Chat / creative talk | 0.8–1.0 | 4096 | More divergence, more ideas — and more drift |
+| Creative divergence (prompt wording) | 0.8–1.0 | 4096 | More divergence, more ideas — and more drift |
 
 ### How big should `max_tokens` be? (check "thinking or not" first)
 
@@ -363,7 +362,7 @@ Pick by "how long is the body this time"; sizes are typical body length (Chinese
 | MOSS·layout | compact JSON (many fields, grows fast) | 4096 | 8192 | Truncation drops `]` / `}` — the quality layer will flag it |
 | VLM image/video description | 200–600 chars | 2048–4096 | 6144 | Descriptions must be accurate — don't let the model improvise |
 
-> **Node defaults**: both prompt nodes (`Prompt (T2V/T2I)` and `Prompt (Ref2V/I2I)` share one parameter block) default to **8192**, range 1024–32768; `Chat Trucy` defaults to 4096; `VLM Runner Trucy` to 2048 (short descriptions only). QWI·t2i / i2i are fine at 4096 — 8192 just leaves headroom, and a higher ceiling costs nothing: the model still stops when it's done.
+> **Node defaults**: both prompt nodes (`Prompt (T2V/T2I)` and `Prompt (Ref2V/I2I)` share one parameter block) default to **8192**, range 1024–32768; `VLM Runner Trucy` defaults to 2048 (short descriptions only). QWI·t2i / i2i are fine at 4096 — 8192 just leaves headroom, and a higher ceiling costs nothing: the model still stops when it's done.
 
 **How to tell you set it too low**
 
