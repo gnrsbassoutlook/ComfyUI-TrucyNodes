@@ -92,7 +92,7 @@ Smart Blockers: Features built-in disable_out boolean toggles powered by ComfyUI
 
 ## 🚀 Core Modules
 
-**52 nodes in total.** Categories in the ComfyUI menu: `TrucyNodes/Logic`, `/Image`, `/Toolkit`, `/Text`, `/Excel`, `/Audio`, `/Video`, `/LLM Loader`, `/Skill Runner`, `/VLM Runner`, `/ref2v`, plus `sampling/custom_sampling/samplers` (the DMAD sampler below).
+**53 nodes in total.** Categories in the ComfyUI menu: `TrucyNodes/Logic`, `/Image`, `/Toolkit`, `/Text`, `/Excel`, `/Audio`, `/Video`, `/LLM Loader`, `/Skill Runner`, `/VLM Runner`, `/ref2v`, plus `sampling/custom_sampling/samplers` (the DMAD sampler below).
 
 ### 1. Logic & Flow Control
 *   **Trucy For Loop (Start / End, 9ch / 2ch)**: High-performance recursive loop system.
@@ -111,6 +111,7 @@ Smart Blockers: Features built-in disable_out boolean toggles powered by ComfyUI
 *   **Trucy Image Bridge (6ch / 10ch)**: Lossless passthrough. Pure pointer passing, 0 MB overhead, with ExecutionBlocker cut-off per channel.
 *   **Trucy Image Size Adapter**: The "Resolution Bridge." Perfect for **1088p -> 1080p** conversion with lossless center cropping or stretching.
 *   **Trucy Asset Grid (6 / 10)**: Low-VRAM thumbnail grids to preview your visual assets, with labels and empty placeholders.
+*   **Image Save (Trucy)**: Custom path + **png / jpg / webp** + quality/compression, i.e. LayerStyle's SaveImagePlus with the missing question answered: what happens on a name clash. `on_conflict` gives you `覆盖同名` (always write `_00001`, overwriting it on every run — handy when a downstream script reads a fixed path) or `自动递增` (default, continue after the highest existing number and never overwrite). PNG can embed prompt/workflow metadata; when the path is outside ComfyUI's output dir a temp preview is generated for the UI. A batch returns one path per line.
 
 ### 3. Text & Data Toolkit
 *   **Trucy Text Splitter (6/10)**: Split strings with delimiter + optional bracket constraints, or **None (Direct Split)**.
@@ -121,7 +122,7 @@ Smart Blockers: Features built-in disable_out boolean toggles powered by ComfyUI
 *   **Trucy Text to Number Converter**: Direct text input box; outputs String, Int, Float, and Boolean.
 *   **Trucy Doc Loader**: Absolute-path loader for TXT / MD / DOCX with encoding auto-detection.
 *   **Trucy TXT Loader by Index**: Batch load TXT scripts by index — ideal for feeding loops.
-*   **Trucy Text Preview & Save**: Smart viewer/saver with auto-incrementing filenames and path fallback. Target folders accept a quoted path straight from Windows "Copy as path" (`"D://out"` == `D://out`).
+*   **Trucy Text Preview & Save**: Smart viewer/saver with auto-incrementing filenames and path fallback. Target folders accept a quoted path straight from Windows "Copy as path" (`"D://out"` == `D://out`). `on_conflict`: `覆盖同名` (default — archives the old copy into `history_subfolder`, then overwrites the main file) or `自动递增` (writes `scene_note_00001.txt`, no archiving, no overwrite).
 *   **Trucy Folder Iterator**: Walk a folder with filter modes and feed file paths downstream.
 *   **Trucy Dataset Saver**: Save image + caption pairs to disk for dataset building.
 
@@ -133,9 +134,9 @@ Smart Blockers: Features built-in disable_out boolean toggles powered by ComfyUI
 *   **TrucyAudioLoaderIndex**: High-efficiency audio loading with **auto-resampling** (44.1k/48k) and a **1kHz beep fallback** for missing files.
 *   **Trucy Audio Detector & Padder (AudioLengthDetector)**: Report length in seconds/frames and pad to a target length.
 *   **Trucy Empty Audio Generator**: Synthesize silent audio by seconds or frames (conditioning placeholder).
-*   **Trucy Save Audio**: Save AUDIO to disk in multiple formats with resampling. Its target folder accepts a quoted path too.
+*   **Trucy Save Audio**: Save AUDIO to disk in multiple formats with resampling. Its target folder accepts a quoted path too. `on_conflict`: `自动递增` (default — `Voice_00001.mp3`, `_00002`, …) or `覆盖同名` (pin `_00001` and overwrite it on every run).
 *   **TrucyVideoLoaderIndex**: Professional proxy video pipeline — FPS frame skipping (4/8/12), resolution proxying, and out-of-bounds protection.
-*   **TrucyVideoCombine**: Direct FFmpeg pipe encoding (lives in the VHS category). Zero intermediate files. H.264 MP4 / WebP / GIF with audio muxing. **Custom output path accepts a quoted string** (`"D://ComfyUI-Output"` — quotes are stripped automatically).
+*   **TrucyVideoCombine**: Direct FFmpeg pipe encoding (lives in the VHS category). Zero intermediate files. H.264 MP4 / WebP / GIF with audio muxing. **Custom output path accepts a quoted string** (`"D://ComfyUI-Output"` — quotes are stripped automatically). `on_conflict`: `覆盖同名` (default — writes a fixed `prefix_00001.mp4` into the custom folder and overwrites it on every run) or `自动递增` (continues after the highest number in that folder, never overwrites). The VIDEO input is no longer named with a random uuid — it now uses `prefix_00001.mp4`, so the filename is predictable.
 
 ### 6. LLM Loader Trucy (brain loader)
 Loads one of three brain types and outputs it on the **LLM** port. It runs no skill by itself — the same brain feeds the **Skill Runner Trucy** family (section 7) and the **VLM Runner Trucy** node (section 8).

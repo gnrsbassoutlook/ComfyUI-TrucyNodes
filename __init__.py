@@ -32,6 +32,7 @@ def _safe_import(module_name, class_names):
 (TrucyVideoLoaderIndex,) = _safe_import("trucy_video", ["TrucyVideoLoaderIndex"])
 (TrucyVideoCombine,) = _safe_import("trucy_video_combine", ["TrucyVideoCombine"])
 (TrucyDocLoader,) = _safe_import("trucy_doc", ["TrucyDocLoader"])
+(TrucyImageSave,) = _safe_import("trucy_image_save", ["TrucyImageSave"])
 
 # 第三方依赖模块（容错导入）：
 #   excel_nodes —— 需要 openpyxl（pip install openpyxl，已列入 requirements.txt）
@@ -102,6 +103,8 @@ optional_nodes = {
     "TrucyVideoLoaderIndex": TrucyVideoLoaderIndex,
     "TrucyDocLoader": TrucyDocLoader,
     "TrucyVideoCombine": TrucyVideoCombine,
+    # 图片保存（自定义路径 + png/jpg/webp + 同名处理）
+    "TrucyImageSave": TrucyImageSave,
     # 依赖 openpyxl（requirements.txt 已列）
     "TrucyExcelReader": TrucyExcelReader,
     "TrucyExcelReader6": TrucyExcelReader6,
@@ -169,6 +172,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "TrucyDatasetSaver": "🚀 Trucy Dataset Saver",
     "TrucyVideoLoaderIndex": "🚀 Video Loader by Index (Trucy)",
     "TrucyVideoCombine": "🚀 Video-Combine-Trucy",
+    "TrucyImageSave": "🚀 Image Save (Trucy)",
     "TrucyDocLoader": "🚀 Doc-Loader-Trucy",
     "TrucyForLoopStart9ch": "🚀 Trucy For Loop Start (9ch)",
     "TrucyForLoopEnd9ch": "🚀 Trucy For Loop End (9ch)",

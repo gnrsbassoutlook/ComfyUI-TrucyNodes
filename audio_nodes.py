@@ -4,6 +4,19 @@ import torch
 import torchaudio
 import torch.nn.functional as F
 
+try:
+    from .trucy_save_utils import (
+        CONFLICT_INCREMENT,
+        CONFLICT_OPTIONS,
+        resolve_save_path,
+    )
+except ImportError:
+    from trucy_save_utils import (
+        CONFLICT_INCREMENT,
+        CONFLICT_OPTIONS,
+        resolve_save_path,
+    )
+
 # ======================================================================
 # 1. 智能索引音频加载器 (全能旗舰版)
 # 特性：按需加载、防越界、强制重采样、单双声道转换、双向垫音、时长帧数直出
@@ -237,6 +250,10 @@ class TrucySaveAudio:
                 "pre_ms": (["250ms", "500ms", "750ms", "1000ms"], {"default": "500ms"}),
                 "post_pad": ("BOOLEAN", {"default": False, "label_on": "POST-ON (后置)", "label_off": "OFF"}),
                 "post_ms": (["250ms", "500ms", "750ms", "1000ms"], {"default": "500ms"}),
+            },
+            "optional": {
+                # 同名文件处理：默认保持原有「一直往后编号」的行为
+                "on_conflict": (CONFLICT_OPTIONS, {"default": CONFLICT_INCREMENT}),
             }
         }
     
@@ -264,7 +281,7 @@ class TrucySaveAudio:
         except: pass
         return None
 
-    def save_audio(self, audio, filename_prefix, directory_path, format, target_sample_rate, channel_mode, mp3_bitrate, pre_pad, pre_ms, post_pad, post_ms):
+    def save_audio(self, audio, filename_prefix, directory_path, format, target_sample_rate, channel_mode, mp3_bitrate, pre_pad, pre_ms, post_pad, post_ms, on_conflict=CONFLICT_INCREMENT):
         if not HAS_SOUNDFILE:
             return {"ui": {"text": ["Error: Missing 'soundfile' library."]}, "result": ("Error",)}
             
@@ -284,8 +301,10 @@ class TrucySaveAudio:
                 output_dir = folder_paths.get_output_directory()
 
         full_output_folder, filename, counter, subfolder, filename_prefix = folder_paths.get_save_image_path(filename_prefix, output_dir)
-        final_filename = f"{filename}_{counter:05}.{format}"
-        save_path = os.path.join(full_output_folder, final_filename)
+        # 同名处理：覆盖 -> 固定 _00001；递增 -> 目录里最大编号 +1（保持老行为）
+        save_path, counter = resolve_save_path(
+            full_output_folder, filename, f".{format}", on_conflict
+        )
 
         if waveform.dim() == 3: w = waveform[0]
         else: w = waveform

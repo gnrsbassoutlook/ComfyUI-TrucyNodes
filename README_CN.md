@@ -91,7 +91,7 @@ TrucyNodes 是一套为 AI 影视工作流量身定制的专业节点包。它�
 
 ## 🚀 核心模块详述
 
-**共 52 个节点。** ComfyUI 菜单分类：`TrucyNodes/Logic`、`/Image`、`/Toolkit`、`/Text`、`/Excel`、`/Audio`、`/Video`、`/LLM Loader`、`/Skill Runner`、`/VLM Runner`、`/ref2v`，外加 `sampling/custom_sampling/samplers`（下面的 DMAD 采样器）。
+**共 53 个节点。** ComfyUI 菜单分类：`TrucyNodes/Logic`、`/Image`、`/Toolkit`、`/Text`、`/Excel`、`/Audio`、`/Video`、`/LLM Loader`、`/Skill Runner`、`/VLM Runner`、`/ref2v`，外加 `sampling/custom_sampling/samplers`（下面的 DMAD 采样器）。
 
 ### 1. 逻辑与流程控制 (Logic 系列)
 *   **Trucy For Loop (Start / End, 9路 / 2路)**: 逻辑核心。
@@ -110,6 +110,7 @@ TrucyNodes 是一套为 AI 影视工作流量身定制的专业节点包。它�
 *   **🚀 图像直通桥接器 (6路/10路)**: 指针传递、零显存开销；每通道独立 disable_out 物理阻断。
 *   **Trucy Image Size Adapter**: “分辨率桥梁”。专为 **1088p 转 1080p** 无损居中裁切/拉伸设计。
 *   **🚀 资产网格拼图 (6/10)**: 极低显存占用的资产缩略图网格，支持标签与空位占位图。
+*   **🚀 Image Save (Trucy)**: 自定义路径 + **png / jpg / webp** + 质量/压缩级别，对标 LayerStyle 的 SaveImagePlus 但补上了「同名怎么办」。**同名处理**一栏可切：`覆盖同名`（固定写 `_00001`，反复跑覆盖同一个文件，适合固定输出给下游读取）/ `自动递增`（默认，接在目录里最大编号往后排，绝不覆盖）。png 可把 prompt / workflow 嵌进元数据；路径不在 output 下时自动生成 temp 预览。多图 batch 一次输出多行路径。
 
 ### 3. 文本与数据工具箱 (Toolkit / Text 系列)
 *   **🚀 文本拆分器 (6/10)**: 括号 + 分隔符拆分，或 **None (Direct Split)** 直拆模式。
@@ -120,7 +121,7 @@ TrucyNodes 是一套为 AI 影视工作流量身定制的专业节点包。它�
 *   **🚀 文字转数字节点**: 手打输入文字，同步输出 String、Int、Float、Boolean。
 *   **🚀 Doc-Loader-Trucy**: 绝对路径加载 TXT / MD / DOCX，编码自动识别。
 *   **🚀 TXT Loader by Index**: 按索引批量读取 TXT 剧本，完美适配循环节点。
-*   **🚀 Text Preview & Save**: 文本预览与智能保存。支持**自动编号递增**（防止覆盖）和**路径失效自动重定向**。自定义目录可直接粘贴 Windows 右键复制的带引号路径（`"D:\out"` 与 `D:\out` 等价）。
+*   **🚀 Text Preview & Save**: 文本预览与智能保存。支持**自动编号递增**（防止覆盖）和**路径失效自动重定向**。自定义目录可直接粘贴 Windows 右键复制的带引号路径（`"D:\out"` 与 `D:\out` 等价）。**同名处理**一栏：`覆盖同名`（默认，旧版先归档到 `history_subfolder` 再覆盖主文件）/ `自动递增`（写成 `scene_note_00001.txt`，不归档、不覆盖）。
 *   **🚀 Trucy Folder Iterator**: 按过滤模式遍历文件夹，把文件路径喂给下游。
 *   **🚀 Trucy Dataset Saver**: 图像 + 文案配对存盘，数据集构建一条龙。
 
@@ -132,9 +133,9 @@ TrucyNodes 是一套为 AI 影视工作流量身定制的专业节点包。它�
 *   **TrucyAudioLoaderIndex**: 高效音频加载。支持 **自动重采样** (44.1k/48k) 和 **1kHz 提示音兜底**。
 *   **🚀 Audio Detector & Padder**: 音频长度检测（秒/帧双输出）与补齐到目标长度。
 *   **🚀 Empty Audio Generator**: 按秒或帧合成静音音频（conditioning 占位救星）。
-*   **🚀 Save Audio**: 音频多格式落盘，支持重采样。目标目录同样可直接粘带引号的路径。
+*   **🚀 Save Audio**: 音频多格式落盘，支持重采样。目标目录同样可直接粘带引号的路径。**同名处理**：`自动递增`（默认，`Voice_00001.mp3`、`_00002`…）/ `覆盖同名`（固定 `_00001`，反复跑覆盖同一个文件）。
 *   **TrucyVideoLoaderIndex**: 专业代理视频流程——FPS 抽帧、分辨率代理缩放、越界保护。
-*   **TrucyVideoCombine**: FFmpeg 管道直通编码（注册在 VHS 分类下）。不产生垃圾文件，支持 MP4/WebP/GIF 及音频自动混流。**自定义存放路径支持带引号粘贴**（`"D:\ComfyUI-Output"` 会自动去掉引号）。
+*   **TrucyVideoCombine**: FFmpeg 管道直通编码（注册在 VHS 分类下）。不产生垃圾文件，支持 MP4/WebP/GIF 及音频自动混流。**自定义存放路径支持带引号粘贴**（`"D:\ComfyUI-Output"` 会自动去掉引号）。**同名处理**：`覆盖同名`（默认，自定义路径里固定写 `前缀_00001.mp4`，反复跑覆盖同一个文件）/ `自动递增`（接在自定义目录最大编号后面，绝不覆盖）。视频输入不再用随机 uuid 命名，改为 `前缀_00001.mp4`，文件名可预期。
 
 ### 6. LLM Loader Trucy（大脑装载器）
 装载三种大脑之一，从 **LLM** 端口输出。它本身不执行任何 Skill——同一个大脑既喂给 **Skill Runner Trucy** 家族（第 7 节），也喂给 **VLM Runner Trucy** 节点（第 8 节）。

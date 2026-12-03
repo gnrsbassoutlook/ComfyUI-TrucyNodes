@@ -4,6 +4,19 @@ import re
 import shutil
 import time
 
+try:
+    from .trucy_save_utils import (
+        CONFLICT_OPTIONS,
+        CONFLICT_OVERWRITE,
+        resolve_plain_path,
+    )
+except ImportError:
+    from trucy_save_utils import (
+        CONFLICT_OPTIONS,
+        CONFLICT_OVERWRITE,
+        resolve_plain_path,
+    )
+
 class AlwaysEqualProxy(str):
     def __eq__(self, _): return True
     def __ne__(self, _): return False
@@ -131,6 +144,9 @@ class TrucyTxtPreviewAndSave:
                 # 可连接 Loop index、计数器或任何每轮变化的值。
                 # 它只建立执行依赖，不参与文本和文件名处理。
                 "force_trigger": (any_type,),
+
+                # 同名文件处理：默认覆盖（保持原有「归档旧版 + 覆盖主文件」行为）
+                "on_conflict": (CONFLICT_OPTIONS, {"default": CONFLICT_OVERWRITE}),
             }
         }
 
@@ -164,6 +180,9 @@ class TrucyTxtPreviewAndSave:
         # 不需要参与后面的业务逻辑：
         # 只要它连接到了上游节点，ComfyUI 就会建立依赖关系。
         force_trigger = kwargs.get("force_trigger", None)
+
+        # 同名文件处理：覆盖（默认，旧版归档后覆盖）/ 递增（_00001、_00002…）
+        on_conflict = kwargs.get("on_conflict", CONFLICT_OVERWRITE)
 
         # 处理 ExecutionBlocker 或空输入
         if (
@@ -207,9 +226,11 @@ class TrucyTxtPreviewAndSave:
             if base_name.lower().endswith(".txt"):
                 base_name = base_name[:-4]
 
-            main_file_path = os.path.join(
+            main_file_path = resolve_plain_path(
                 clean_dir,
-                f"{base_name}.txt"
+                base_name,
+                ".txt",
+                on_conflict
             )
 
             try:

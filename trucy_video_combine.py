@@ -31,6 +31,19 @@ from .vhs_compat.nodes import VideoCombine as _VHSVideoCombine
 from .vhs_compat.nodes import get_video_formats as _get_video_formats
 from .vhs_compat import server as _vhs_server  # noqa: F401
 
+try:
+    from .trucy_save_utils import (
+        CONFLICT_OPTIONS,
+        CONFLICT_OVERWRITE,
+        place_file,
+    )
+except ImportError:
+    from trucy_save_utils import (
+        CONFLICT_OPTIONS,
+        CONFLICT_OVERWRITE,
+        place_file,
+    )
+
 
 def _ffmpeg_path():
     forced = os.environ.get("VHS_FORCE_FFMPEG_PATH")
@@ -96,6 +109,8 @@ class TrucyVideoCombine:
                 "video": ("VIDEO",),
                 "audio": ("AUDIO",),
                 "custom_path": ("STRING", {"default": r"D:\ComfyUI-Output"}),
+                # 同名文件处理：默认覆盖（保持原有行为，反复跑覆盖同一个 _00001）
+                "on_conflict": (CONFLICT_OPTIONS, {"default": CONFLICT_OVERWRITE}),
             },
             "hidden": {
                 "prompt": "PROMPT",
@@ -230,8 +245,14 @@ class TrucyVideoCombine:
 
         out_folder = target_dir
         os.makedirs(out_folder, exist_ok=True)
-        out_filename = f"{filename_prefix}_{uuid.uuid4().hex[:8]}.mp4"
-        final_path = os.path.join(out_folder, out_filename)
+        # 用 ComfyUI 标准编号命名（前缀_00001.mp4），文件名可预期；
+        # 不再用随机 uuid，否则自定义路径下永远判不出「同名」。
+        full_folder, fname, counter, _sub, _pfx = folder_paths.get_save_image_path(
+            filename_prefix, out_folder
+        )
+        os.makedirs(full_folder, exist_ok=True)
+        out_filename = f"{fname}_{counter:05}.mp4"
+        final_path = os.path.join(full_folder, out_filename)
 
         temp_audio_path = None
         if audio is not None and "waveform" in audio and "sample_rate" in audio:
@@ -281,6 +302,7 @@ class TrucyVideoCombine:
     def combine_video(self, frame_rate=16.0, loop_count=0, filename_prefix="TrucyVideo",
                       format="video/h264-mp4", pingpong=False, save_output=True,
                       images=None, video=None, audio=None, custom_path=r"D:\ComfyUI-Output",
+                      on_conflict=CONFLICT_OVERWRITE,
                       prompt=None, extra_pnginfo=None, unique_id=None, **format_values):
 
         if images is None and video is None:
@@ -305,11 +327,9 @@ class TrucyVideoCombine:
             
             if has_custom and os.path.isfile(internal_path):
                 try:
-                    os.makedirs(target_custom_path, exist_ok=True)
-                    dest_path = os.path.join(target_custom_path, os.path.basename(internal_path))
-                    if os.path.normcase(os.path.abspath(internal_path)) != os.path.normcase(os.path.abspath(dest_path)):
-                        shutil.copy2(internal_path, dest_path)
-                    final_return_path = dest_path
+                    final_return_path = place_file(
+                        internal_path, target_custom_path, on_conflict
+                    )
                 except Exception as e:
                     print(f"[TrucyVideoCombine] 复制到自定义路径异常: {e}")
 
@@ -376,11 +396,9 @@ class TrucyVideoCombine:
 
             if target_custom_path and os.path.isfile(internal_final_path):
                 try:
-                    os.makedirs(target_custom_path, exist_ok=True)
-                    dest_path = os.path.join(target_custom_path, os.path.basename(internal_final_path))
-                    if os.path.normcase(os.path.abspath(internal_final_path)) != os.path.normcase(os.path.abspath(dest_path)):
-                        shutil.copy2(internal_final_path, dest_path)
-                    final_return_path = dest_path
+                    final_return_path = place_file(
+                        internal_final_path, target_custom_path, on_conflict
+                    )
                 except Exception as e:
                     print(f"[TrucyVideoCombine] 复制到自定义路径异常: {e}")
 
@@ -476,11 +494,9 @@ class TrucyVideoCombine:
         # 自定义路径存储
         if target_custom_path and os.path.isfile(internal_final_path):
             try:
-                os.makedirs(target_custom_path, exist_ok=True)
-                dest_path = os.path.join(target_custom_path, os.path.basename(internal_final_path))
-                if os.path.normcase(os.path.abspath(internal_final_path)) != os.path.normcase(os.path.abspath(dest_path)):
-                    shutil.copy2(internal_final_path, dest_path)
-                final_return_path = dest_path
+                final_return_path = place_file(
+                    internal_final_path, target_custom_path, on_conflict
+                )
             except Exception as e:
                 print(f"[TrucyVideoCombine] 复制到自定义路径异常: {e}")
 
